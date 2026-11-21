@@ -1,4 +1,5 @@
 using HamQso.Spots.Application.Access;
+using HamQso.Spots.Application.CallsignDirectory;
 using HamQso.Spots.Application.Catalog;
 using HamQso.Spots.Application.Dedup;
 using HamQso.Spots.Application.Health;
@@ -12,6 +13,8 @@ using HamQso.Spots.Application.Sending;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Infrastructure.Alerts;
 using HamQso.Spots.Infrastructure.Auth;
+using HamQso.Spots.Infrastructure.CallsignDirectory;
+using HamQso.Spots.Infrastructure.CallsignDirectory.Registries;
 using HamQso.Spots.Infrastructure.Catalog;
 using HamQso.Spots.Infrastructure.Mqtt;
 using HamQso.Spots.Infrastructure.Postgres;
@@ -135,11 +138,42 @@ public static class ServiceCollectionExtensions
         }
 
         AddCallsignProtection(services, configuration);
+        AddCallsignDirectory(services, configuration);
 
         services.AddHostedService<IngestionWorker>();
         services.AddHostedService<RetentionWorker>();
         services.AddHealthChecks().AddCheck<SourcesHealthCheck>("sources");
         return services;
+    }
+
+    /// <summary>
+    /// F154: the national public registers imported once a week into <c>callsign_directory</c>. Every register is
+    /// one <see cref="ICallsignRegistryProvider"/> in this array; off in a local run (CallsignDirectory:Enabled).
+    /// </summary>
+    private static void AddCallsignDirectory(IServiceCollection services, IConfiguration configuration)
+    {
+        if (!configuration.GetValue("CallsignDirectory:Enabled", false)) return;
+        services.AddSingleton<ICallsignDirectoryStore, PostgresCallsignDirectoryStore>();
+        AddRegistry<FccRegistryProvider>(services);
+        AddRegistry<MicRegistryProvider>(services);
+        AddRegistry<AnatelRegistryProvider>(services);
+        AddRegistry<BnetzaRegistryProvider>(services);
+        AddRegistry<UkeRegistryProvider>(services);
+        AddRegistry<SubtelRegistryProvider>(services);
+        AddRegistry<TraficomRegistryProvider>(services);
+        AddRegistry<NkomRegistryProvider>(services);
+        AddRegistry<CtuRegistryProvider>(services);
+        AddRegistry<AkosRegistryProvider>(services);
+        AddRegistry<NmhhRegistryProvider>(services);
+        services.AddSingleton<RefreshCallsignDirectory>();
+        services.AddHostedService<CallsignDirectoryWorker>();
+    }
+
+    private static void AddRegistry<TProvider>(IServiceCollection services)
+        where TProvider : CallsignRegistryProvider
+    {
+        services.AddHttpClient<TProvider>(CallsignRegistryProvider.ConfigureClient);
+        services.AddSingleton<ICallsignRegistryProvider>(sp => sp.GetRequiredService<TProvider>());
     }
 
     /// <summary>

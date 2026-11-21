@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="ISO-8859-2"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+xmlns:o="urn:schemas-microsoft-com:office:office"
+xmlns:x="urn:schemas-microsoft-com:office:excel"
+xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
+xmlns:html="http://www.w3.org/TR/REC-html40">
+<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">
+<Created>2026-11-21T21:00:03</Created>
+<LastSaved>2026-11-21T21:00:03</LastSaved>
+</DocumentProperties>
+<ExcelWorkbook xmlns="urn:schemas-microsoft-com:office:excel">
+<WindowHeight>12525</WindowHeight>
+<WindowWidth>15195</WindowWidth>
+<WindowTopX>480</WindowTopX>
+<WindowTopY>90</WindowTopY>
+<ProtectStructure>False</ProtectStructure>
+<ProtectWindows>False</ProtectWindows>
+</ExcelWorkbook>
+<Styles>
+<Style ss:ID="Default" ss:Name="Normal">
+<Alignment ss:Vertical="Bottom"/>
+<Borders/>
+<Font x:CharSet="238"/>
+<Interior/>
+<NumberFormat/>
+<Protection/>
+</Style>
+<Style ss:ID="s21">
+<Interior ss:Color="#FFFF00" ss:Pattern="Solid"/>
+</Style>
+<Style ss:ID="s22">
+<Interior ss:Color="#FF00FF" ss:Pattern="Solid"/>
+</Style>
+<Style ss:ID="s23">
+<NumberFormat ss:Format="Short Date"/>
+</Style>
+<Style ss:ID="s24">
+<Alignment ss:Vertical="Bottom" ss:WrapText="1"/>
+<Interior ss:Color="#FFFF00" ss:Pattern="Solid"/>
+</Style>
+<Style ss:ID="s26">
+<Interior ss:Color="#FF0000" ss:Pattern="Solid"/>
+</Style>
+<Style ss:ID="s27">
+<Interior ss:Color="#FF0000" ss:Pattern="Solid"/>
+<NumberFormat ss:Format="Short Date"/>
+</Style>
+<Style ss:ID="s28">
+<Interior ss:Color="#FF00FF" ss:Pattern="Solid"/>
+<NumberFormat ss:Format="Short Date"/>
+</Style>
+</Styles>
+<Worksheet ss:Name="Sheet1">
+<Table>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Column ss:Width="90"/>
+<Row>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Hívójel / Call sign</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Név / Name of Licensee</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Ország / Country</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Város /City</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">utca</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Engedély száma / License Number</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Érvényes / Validity</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Eng.Kat.</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Morze / Morse</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Felelős kezelő</Data></Cell>
+<Cell ss:StyleID="s24"><Data ss:Type="String">Eng.Státusz</Data></Cell>
+</Row>
+<Row>
+<Cell ss:StyleID="s22"><Data ss:Type="String">HA0SP</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Szűcs Ödön</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Hungary</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Debrecen</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Példa utca</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">24125-2/2021</Data></Cell>
+<Cell ss:StyleID="s28"><Data ss:Type="DateTime">2026-11-30T00:00:00.000</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">General</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Kiadott</Data></Cell>
+</Row>
+<Row>
+<Cell ss:StyleID="s22"><Data ss:Type="String">HA7KLF</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Jászsági Rádiósok Egyesülete</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Hungary</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Jászberény</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Rákóczi út</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">28437-3/2021</Data></Cell>
+<Cell ss:StyleID="s28"><Data ss:Type="DateTime">2026-12-31T00:00:00.000</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">General</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Kőműves Béla</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Kiadott</Data></Cell>
+</Row>
+<Row>
+<Cell ss:StyleID="s22"><Data ss:Type="String">HG4RUA</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Magyar Rádióamatőr Szövetség</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Hungary</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Budapest</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Királyhelmec u.</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">26091-2/2021</Data></Cell>
+<Cell ss:StyleID="s28"><Data ss:Type="DateTime">2026-12-31T00:00:00.000</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Relay</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Fűzfa Lőrinc</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Kiadott</Data></Cell>
+</Row>
+<Row>
+<Cell ss:StyleID="s22"><Data ss:Type="String">HA2SPY</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Hungary</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Tatabánya</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">15349-2/2023</Data></Cell>
+<Cell ss:StyleID="s28"><Data ss:Type="DateTime">2026-12-31T00:00:00.000</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">General</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Kertész Előd</Data></Cell>
+<Cell ss:StyleID="s22"><Data ss:Type="String">Kiadott</Data></Cell>
+</Row>
+<Row>
+<Cell><Data ss:Type="String">HA0GZ</Data></Cell>
+<Cell><Data ss:Type="String">Gárdonyi Győző</Data></Cell>
+<Cell><Data ss:Type="String">Hungary</Data></Cell>
+<Cell><Data ss:Type="String">Hajdúböszörmény</Data></Cell>
+<Cell><Data ss:Type="String">Minta utca</Data></Cell>
+<Cell><Data ss:Type="String">26721-2/2022</Data></Cell>
+<Cell ss:StyleID="s23"><Data ss:Type="DateTime">2027-03-31T00:00:00.000</Data></Cell>
+<Cell><Data ss:Type="String">General</Data></Cell>
+<Cell><Data ss:Type="String">Morse</Data></Cell>
+<Cell><Data ss:Type="String"></Data></Cell>
+<Cell><Data ss:Type="String">Ügyintézés alatt</Data></Cell>
+</Row>
+<Row>
+<Cell><Data ss:Type="String">HA1ADM</Data></Cell>
+<Cell><Data ss:Type="String">Bőrös Ügyes Tünde</Data></Cell>
+<Cell><Data ss:Type="String">Hungary</Data></Cell>
+<Cell><Data ss:Type="String">Győr</Data></Cell>
+<Cell><Data ss:Type="String">Próba utca</Data></Cell>
+<Cell><Data ss:Type="String">2093-2/2022</Data></Cell>
+<Cell ss:StyleID="s23"><Data ss:Type="DateTime">2027-02-28T00:00:00.000</Data></Cell>
+<Cell><Data ss:Type="String">General</Data></Cell>
+<Cell ss:Index="11"><Data ss:Type="String">Kiadott</Data></Cell>
+</Row>
+</Table>
+<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+<Selected/>
+<Panes>
+<Pane>
+<Number>3</Number>
+<ActiveRow>1</ActiveRow>
+</Pane>
+</Panes>
+<ProtectObjects>False</ProtectObjects>
+<ProtectScenarios>False</ProtectScenarios>
+</WorksheetOptions>
+</Worksheet>
+<Worksheet ss:Name="Sheet2">
+<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+<ProtectObjects>False</ProtectObjects>
+<ProtectScenarios>False</ProtectScenarios>
+</WorksheetOptions>
+</Worksheet>
+<Worksheet ss:Name="Sheet3">
+<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+<ProtectObjects>False</ProtectObjects>
+<ProtectScenarios>False</ProtectScenarios>
+</WorksheetOptions>
+</Worksheet>
+</Workbook>

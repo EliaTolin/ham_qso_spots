@@ -7,6 +7,7 @@
     <PackageReference Include="MQTTnet" />
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="Supabase.Functions" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />

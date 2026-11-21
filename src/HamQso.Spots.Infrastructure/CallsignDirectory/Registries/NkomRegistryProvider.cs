@@ -67,7 +67,7 @@ public sealed partial class NkomRegistryFormat
     private NkomRegistryFormat(Dictionary<string, int> columns) => this.columns = columns;
 
     /// <summary>IBM 865, the code page of the list.</summary>
-    public static Encoding FileEncoding { get; } = CodePage(865);
+    public static Encoding FileEncoding { get; } = RegistryText.CodePage(865);
 
     /// <summary>The format of the header line; the callsign must be there.</summary>
     public static NkomRegistryFormat FromHeader(string header)
@@ -136,11 +136,6 @@ public sealed partial class NkomRegistryFormat
     private static DateOnly? Date(string? value) =>
         DateOnly.TryParseExact(value, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
-    private static Encoding CodePage(int codePage)
-    {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        return Encoding.GetEncoding(codePage);
-    }
 
     [GeneratedRegex("""<a\b[^>]*?\bhref\s*=\s*(["'])(?<href>.*?)\1""", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex Href();

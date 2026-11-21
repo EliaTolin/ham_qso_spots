@@ -18,7 +18,7 @@ public sealed class UkeRegistryProvider(HttpClient http) : CallsignRegistryProvi
 
     public static readonly Uri ClubsUrl = new("https://amator.uke.gov.pl/en/clubs/export.csv");
 
-    private static readonly Encoding Windows1250 = CodePage(1250);
+    private static readonly Encoding Windows1250 = RegistryText.CodePage(1250);
 
     public override string Id => "uke";
 
@@ -58,11 +58,6 @@ public sealed class UkeRegistryProvider(HttpClient http) : CallsignRegistryProvi
         if (columns is null) throw new InvalidDataException($"{url} is empty");
     }
 
-    internal static Encoding CodePage(int codePage)
-    {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        return Encoding.GetEncoding(codePage);
-    }
 }
 
 /// <summary>The rows of the UKE exports, found by the header's column names (the order is not relied on).</summary>
@@ -75,7 +70,7 @@ public static class UkeRegistryFormat
     {
         ArgumentNullException.ThrowIfNull(line);
         var columns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var names = RegistryCsv.Split(line, ';');
+        var names = RegistryText.Split(line, ';');
         for (var i = 0; i < names.Count; i++) columns.TryAdd(names[i].Trim(), i);
         var missing = Required.Where(c => !columns.ContainsKey(c)).ToList();
         return missing.Count == 0
@@ -113,7 +108,7 @@ public static class UkeRegistryFormat
     public static string? Locator(string? lat, string? lng) =>
         Degrees(lat, 90) is { } y && Degrees(lng, 180) is { } x && (x, y) != (0, 0) ? Maidenhead.Locator6(y, x) : null;
 
-    private static RegistryEntry Permit(List<string> f, IReadOnlyDictionary<string, int> columns)
+    private static RegistryEntry Permit(IReadOnlyList<string> f, IReadOnlyDictionary<string, int> columns)
     {
         var category = Field(f, columns, "category");
         return new RegistryEntry(Field(f, columns, "call_sign")!)
@@ -126,16 +121,16 @@ public static class UkeRegistryFormat
     }
 
     /// <summary>The fields of a row with a callsign, or null (blank line, no callsign).</summary>
-    private static List<string>? Fields(string line, IReadOnlyDictionary<string, int> columns)
+    private static IReadOnlyList<string>? Fields(string line, IReadOnlyDictionary<string, int> columns)
     {
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(columns);
         if (line.Length == 0) return null;
-        var f = RegistryCsv.Split(line, ';');
+        var f = RegistryText.Split(line, ';');
         return string.IsNullOrWhiteSpace(Field(f, columns, "call_sign")) ? null : f;
     }
 
-    private static string? Field(List<string> f, IReadOnlyDictionary<string, int> columns, string name) =>
+    private static string? Field(IReadOnlyList<string> f, IReadOnlyDictionary<string, int> columns, string name) =>
         columns.TryGetValue(name, out var i) && i < f.Count ? f[i] : null;
 
     private static double? Degrees(string? value, double max) =>
@@ -143,32 +138,3 @@ public static class UkeRegistryFormat
         && double.IsFinite(d) && Math.Abs(d) <= max ? d : null;
 }
 
-/// <summary>Splits a delimited text row (RFC 4180 quoting: <c>"a ""b"""</c> is <c>a "b"</c>) into its fields.</summary>
-internal static class RegistryCsv
-{
-    public static List<string> Split(string line, char separator)
-    {
-        var fields = new List<string>();
-        var field = new StringBuilder();
-        var quoted = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            var c = line[i];
-            if (quoted)
-            {
-                if (c != '"') field.Append(c);
-                else if (i + 1 < line.Length && line[i + 1] == '"') field.Append(line[++i]);
-                else quoted = false;
-            }
-            else if (c == '"') quoted = true;
-            else if (c == separator)
-            {
-                fields.Add(field.ToString());
-                field.Clear();
-            }
-            else field.Append(c);
-        }
-        fields.Add(field.ToString());
-        return fields;
-    }
-}

@@ -54,7 +54,7 @@ public static class CtuRegistryFormat
     {
         ArgumentNullException.ThrowIfNull(line);
         var columns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var names = RegistryCsv.Split(line, ',');
+        var names = RegistryText.Split(line, ',');
         for (var i = 0; i < names.Count; i++) columns.TryAdd(names[i].Trim().Normalize(NormalizationForm.FormC), i);
         return columns.ContainsKey(CallsignColumn)
             ? columns
@@ -66,7 +66,7 @@ public static class CtuRegistryFormat
     {
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(columns);
-        var f = RegistryCsv.Split(line, ',');
+        var f = RegistryText.Split(line, ',');
         var call = Field(f, columns, CallsignColumn);
         if (string.IsNullOrWhiteSpace(call)) return null;
         return new RegistryEntry(call)
@@ -84,6 +84,6 @@ public static class CtuRegistryFormat
         return DateOnly.TryParseExact(v[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
     }
 
-    private static string? Field(List<string> f, IReadOnlyDictionary<string, int> columns, string name) =>
+    private static string? Field(IReadOnlyList<string> f, IReadOnlyDictionary<string, int> columns, string name) =>
         columns.TryGetValue(name, out var i) && i < f.Count ? f[i] : null;
 }

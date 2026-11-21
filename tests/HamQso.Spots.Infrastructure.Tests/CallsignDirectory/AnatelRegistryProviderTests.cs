@@ -214,5 +214,5 @@ public sealed class AnatelRegistryProviderTests : IDisposable
 
     [Fact]
     public void Doubled_quotes_are_one_quote() =>
-        Assert.Equal(["a", "b \"c\"; d", ""], AnatelRegistryFormat.Fields("a;\"b \"\"c\"\"; d\";"));
+        Assert.Equal(["a", "b \"c\"; d", ""], RegistryText.Split("a;\"b \"\"c\"\"; d\";", ';'));
 }

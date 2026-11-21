@@ -83,7 +83,7 @@ public sealed class AnatelRegistryFormat
     public static AnatelRegistryFormat FromHeader(string header)
     {
         ArgumentNullException.ThrowIfNull(header);
-        var names = Fields(header.TrimStart('﻿'));
+        var names = RegistryText.Split(header.TrimStart('﻿'), ';');
         var columns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < names.Count; i++) columns.TryAdd(names[i].Trim(), i);
         foreach (var required in new[] { Callsign, Status })
@@ -100,7 +100,7 @@ public sealed class AnatelRegistryFormat
     public RegistryEntry? Station(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var f = Fields(line);
+        var f = RegistryText.Split(line, ';');
         if (!string.Equals(Field(f, Status), "Ativa", StringComparison.OrdinalIgnoreCase)) return null;
         if (Field(f, Callsign) is not { } callsign) return null;
         return new RegistryEntry(callsign)
@@ -114,33 +114,6 @@ public sealed class AnatelRegistryFormat
         };
     }
 
-    /// <summary>The fields of a <c>;</c>-separated line, with the quotes of quoted fields removed (<c>""</c> is one quote).</summary>
-    public static IReadOnlyList<string> Fields(string line)
-    {
-        ArgumentNullException.ThrowIfNull(line);
-        var fields = new List<string>();
-        var field = new StringBuilder();
-        var quoted = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            var c = line[i];
-            if (quoted)
-            {
-                if (c != '"') field.Append(c);
-                else if (i + 1 < line.Length && line[i + 1] == '"') field.Append(line[++i]);
-                else quoted = false;
-            }
-            else if (c == '"') quoted = true;
-            else if (c == ';')
-            {
-                fields.Add(field.ToString());
-                field.Clear();
-            }
-            else field.Append(c);
-        }
-        fields.Add(field.ToString());
-        return fields;
-    }
 
     private string? Field(IReadOnlyList<string> fields, string column)
     {

@@ -16,7 +16,7 @@ public sealed class TraficomRegistryProvider(HttpClient http) : CallsignRegistry
 {
     public static readonly Uri Url = new("https://eservices.traficom.fi/Licensesservices/Forms/AmateurLicenses.aspx?langid=en");
 
-    private static readonly Encoding Windows1252 = UkeRegistryProvider.CodePage(1252);
+    private static readonly Encoding Windows1252 = RegistryText.CodePage(1252);
 
     public override string Id => "traficom";
 

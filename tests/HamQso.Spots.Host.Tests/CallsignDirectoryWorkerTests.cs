@@ -81,7 +81,7 @@ public sealed class CallsignDirectoryWorkerTests
 
         var ids = host.Services.GetServices<ICallsignRegistryProvider>().Select(p => p.Id).ToList();
 
-        Assert.Equal(["fcc"], ids);
+        Assert.Equal(["fcc", "mic", "anatel", "bnetza", "uke", "subtel", "traficom", "nkom", "ctu", "akos", "nmhh"], ids);
         Assert.NotNull(host.Services.GetService<RefreshCallsignDirectory>());
     }
 

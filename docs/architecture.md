@@ -172,6 +172,28 @@ Remaining trade-offs, accepted (Elia, F58: no more hardening rounds on the proxy
 
 The apps keep the world reference catalog offline (search, "near you" and names in the field). Supabase is on the Free plan (5 GB of traffic a month), so the file comes from here: `ReferenceCatalogWorker` asks `RefreshReferenceCatalog` at start and every 6 hours; the file is rebuilt only when it is older than 7 days, reading every active row of `xota_references` with the secret key (`SupabaseReferenceCatalogSource`, PostgREST pages of 1,000 after the last code), written by `ReferenceCatalogFormat` (gzip of a tab-separated text, ETag from the references only) and kept in Postgres (`reference_catalog`, one row, `PostgresReferenceCatalogStore`) so a restart serves it at once. A failed or short read (fewer than 100,000 references) keeps the file there is. Served by `GET /v1/references/catalog` ([protocol.md](protocol.md)). Without the secret key (a local run) there is no catalog: `503`.
 
+## Callsign directory (F154)
+
+`callsign_directory` holds who is behind a callsign (name, city, region, postcode, locator, club, licence expiry), one row per base callsign, filled from the **national public licence registers** only (no callbook). Every register is one `ICallsignRegistryProvider` (port in Application; implementations in `Infrastructure/CallsignDirectory/Registries`, deriving from `CallsignRegistryProvider`: HTTP client, temporary-file downloads, zip members, lines; `RegistryText` for code pages and quoted rows, `RegistryPdf` for the PDF registers). The array is the DI registration (`AddCallsignDirectory`): a new country is one class and one line.
+
+`CallsignDirectoryWorker` asks `RefreshCallsignDirectory` at start and every 6 hours; a register is read again only when its last successful import (`callsign_registry_runs`) is a week old, so each register is imported once a week, also across restarts. Each provider goes on its own: one that fails is logged and recorded, the others run. Rows go through `RegistryEntries.Normalize` (Domain: base callsign, DXCC, trimmed texts, masked values dropped, valid locators only, expired licences dropped), then `PostgresCallsignDirectoryStore` streams them with binary COPY into a temporary table and merges in one transaction: one row per callsign (first value of each field in register order), the register's callsigns not seen in this import deleted. A read with fewer callsigns than the provider's `MinimumEntries` changes nothing. Street addresses are never read; positions are only locators the register gives, never estimates.
+
+| Id | Country | Source | Callsigns (21/11/2026) |
+|---|---|---|---|
+| `fcc` | USA | FCC ULS weekly dump `l_amat.zip` (public domain) | 738,108 (84,012 "active" licences already expired, in the grace period, are dropped) |
+| `mic` | Japan | MIC Web-API, 32 pages 5 s apart; private names are masked (attribution required where shown) | 302,104 |
+| `bnetza` | Germany | BNetzA Rufzeichenliste (PDF; relays and beacons skipped) | 68,619 |
+| `anatel` | Brazil | Anatel open data, only the radioamador member read with HTTP Range | 35,370 |
+| `uke` | Poland | UKE CSV exports (individuals without names, clubs) | 18,289 |
+| `subtel` | Chile | SUBTEL monthly PDFs, followed from the page | 12,010 |
+| `traficom` | Finland | Traficom e-service form download (callsigns only) | 7,165 |
+| `nkom` | Norway | Nkom CSV, followed from the page (code page 865) | 7,300 |
+| `ctu` | Czech Rep. | ČTÚ CSV export (callsigns and expiry) | 5,171 |
+| `akos` | Slovenia | AKOS JSON export (callsigns and expiry) | 3,958 |
+| `nmhh` | Hungary | NMHH call sign book (SpreadsheetML) | 3,129 |
+
+Not used (Elia, 21/11/2026): Canada (commercial reuse needs permission), Austria (amateur radio purposes only), Australia (private holders may not be shown), New Zealand (key, in-house use), United Kingdom (not verified), Malaysia (web pages only).
+
 ## Access control
 
 - **Apps** connect to Mosquitto with the Supabase access token as password. `mosquitto-go-auth` (HTTP backend) asks the server: `POST /mqtt/user` (who may connect), `/mqtt/acl` (who may read or write a topic), `/mqtt/superuser` (always no).

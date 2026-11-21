@@ -155,6 +155,16 @@ public static class ServiceCollectionExtensions
         if (!configuration.GetValue("CallsignDirectory:Enabled", false)) return;
         services.AddSingleton<ICallsignDirectoryStore, PostgresCallsignDirectoryStore>();
         AddRegistry<FccRegistryProvider>(services);
+        AddRegistry<MicRegistryProvider>(services);
+        AddRegistry<AnatelRegistryProvider>(services);
+        AddRegistry<BnetzaRegistryProvider>(services);
+        AddRegistry<UkeRegistryProvider>(services);
+        AddRegistry<SubtelRegistryProvider>(services);
+        AddRegistry<TraficomRegistryProvider>(services);
+        AddRegistry<NkomRegistryProvider>(services);
+        AddRegistry<CtuRegistryProvider>(services);
+        AddRegistry<AkosRegistryProvider>(services);
+        AddRegistry<NmhhRegistryProvider>(services);
         services.AddSingleton<RefreshCallsignDirectory>();
         services.AddHostedService<CallsignDirectoryWorker>();
     }

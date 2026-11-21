@@ -117,6 +117,19 @@ public sealed class SubtelRegistryProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_page_linking_only_one_of_the_two_lists_fails_instead_of_deleting_the_other_lists_holders()
+    {
+        server.Serve(SubtelRegistryProvider.Page, System.Text.Encoding.UTF8.GetBytes(
+            "<a href=\"/wp-content/uploads/2026/12/26_11_LIC_VIGENTES_ASPIRANTES.pdf\">a</a>"), "text/html");
+
+        var e = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            await foreach (var _ in new SubtelRegistryProvider(http).ReadAsync(TestContext.Current.CancellationToken)) { }
+        });
+        Assert.Equal("1 LIC_VIGENTES lists linked from the SUBTEL page, 2 expected", e.Message);
+    }
+
+    [Fact]
     public async Task The_provider_reads_every_list_linked_from_the_page()
     {
         server.Serve(SubtelRegistryProvider.Page, File.ReadAllBytes(RegistryFiles.Path("subtel", "page.html")), "text/html");

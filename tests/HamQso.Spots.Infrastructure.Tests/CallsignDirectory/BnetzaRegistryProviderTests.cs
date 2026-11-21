@@ -109,6 +109,15 @@ public sealed class BnetzaRegistryProviderTests : IDisposable
     public void Text_that_is_not_an_entry_is_none(string text) => Assert.Null(BnetzaRegistryFormat.Entry(1, text));
 
     [Fact]
+    public void A_name_glued_to_its_address_is_not_kept_so_a_street_never_becomes_a_name()
+    {
+        var row = BnetzaRegistryFormat.Entry(1, "DA1AA, A, Max Mustermann,Feldweg 3,38124 Braunschweig")!;
+
+        Assert.Equal(("DA1AA", null), (row.Callsign, row.Name));
+        Assert.Equal("Max Mustermann", BnetzaRegistryFormat.Entry(1, "DA1AA, A, Max Mustermann")!.Name);
+    }
+
+    [Fact]
     public void The_columns_of_a_page_are_read_one_after_the_other_top_to_bottom()
     {
         PdfWord W(string text, double left, double baseline) => new(text, left, left + (4 * text.Length), baseline);

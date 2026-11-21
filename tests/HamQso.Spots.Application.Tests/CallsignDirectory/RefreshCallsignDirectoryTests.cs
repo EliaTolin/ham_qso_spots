@@ -82,6 +82,31 @@ public sealed class RefreshCallsignDirectoryTests
     }
 
     [Fact]
+    public async Task A_register_that_never_ends_is_stopped_and_the_next_ones_still_run()
+    {
+        var stalled = new FakeProvider("bnetza") { Stall = true };
+        var mic = new FakeProvider("mic", new RegistryEntry("JA1ABC"));
+        var refresh = new RefreshCallsignDirectory([stalled, mic], store, time) { MaxDuration = TimeSpan.FromMilliseconds(50) };
+
+        var results = await refresh.RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((RegistryRefreshOutcome.Failed, "stopped after 00:00:00.0500000"), (results[0].Outcome, results[0].Error));
+        Assert.Equal(RegistryRefreshOutcome.Imported, results[1].Outcome);
+    }
+
+    [Fact]
+    public async Task A_failure_that_cannot_be_recorded_does_not_stop_the_run()
+    {
+        store.FailuresBroken = true;
+        var broken = new FakeProvider("bnetza") { Failure = new HttpRequestException("503") };
+        var mic = new FakeProvider("mic", new RegistryEntry("JA1ABC"));
+
+        var results = await Refresh(broken, mic).RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(("HttpRequestException: 503", RegistryRefreshOutcome.Imported), (results[0].Error, results[1].Outcome));
+    }
+
+    [Fact]
     public async Task Stopping_the_server_stops_the_run_without_recording_a_failure()
     {
         using var stop = new CancellationTokenSource();
@@ -103,6 +128,8 @@ public sealed class RefreshCallsignDirectoryTests
 
         public Action? OnRead { get; init; }
 
+        public bool Stall { get; init; }
+
         public int Reads { get; private set; }
 
         public async IAsyncEnumerable<RegistryEntry> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
@@ -111,6 +138,7 @@ public sealed class RefreshCallsignDirectoryTests
             OnRead?.Invoke();
             cancellationToken.ThrowIfCancellationRequested();
             if (Failure is not null) throw Failure;
+            if (Stall) await Task.Delay(Timeout.Infinite, cancellationToken);
             foreach (var e in entries)
             {
                 await Task.Yield();
@@ -129,6 +157,8 @@ public sealed class RefreshCallsignDirectoryTests
 
         public List<(string Registry, string Reason)> Failures { get; } = [];
 
+        public bool FailuresBroken { get; set; }
+
         public Task<IReadOnlyDictionary<string, DateTimeOffset>> LastImportsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<string, DateTimeOffset>>(LastImports);
 
@@ -145,6 +175,7 @@ public sealed class RefreshCallsignDirectoryTests
 
         public Task RecordFailureAsync(string registry, string reason, DateTimeOffset at, CancellationToken cancellationToken)
         {
+            if (FailuresBroken) throw new InvalidOperationException("postgres down");
             Failures.Add((registry, reason));
             return Task.CompletedTask;
         }

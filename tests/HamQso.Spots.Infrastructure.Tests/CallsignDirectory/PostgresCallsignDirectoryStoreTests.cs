@@ -95,6 +95,20 @@ public sealed class PostgresCallsignDirectoryStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_callsign_another_register_imported_recently_stays_its_until_it_goes_stale()
+    {
+        await store.ReplaceRegistryAsync("fcc", Rows(new RegistryEntry("W1ABC") { City = "Boston" }), 1, Week1, TestContext.Current.CancellationToken);
+
+        await store.ReplaceRegistryAsync("anatel", Rows(new RegistryEntry("W1ABC") { City = "Recife" }, new RegistryEntry("PY1ABC")), 1, Week1.AddDays(1), TestContext.Current.CancellationToken);
+        await store.ReplaceRegistryAsync("anatel", Rows(new RegistryEntry("PY1ABC")), 1, Week2, TestContext.Current.CancellationToken);
+
+        Assert.Equal(("fcc", "Boston"), ((await Row("W1ABC"))!.Registry, (await Row("W1ABC"))!.City));
+
+        await store.ReplaceRegistryAsync("anatel", Rows(new RegistryEntry("W1ABC") { City = "Recife" }), 1, Week2.AddDays(8), TestContext.Current.CancellationToken);
+        Assert.Equal(("anatel", "Recife"), ((await Row("W1ABC"))!.Registry, (await Row("W1ABC"))!.City));
+    }
+
+    [Fact]
     public async Task Fewer_callsigns_than_the_minimum_change_nothing_and_record_why()
     {
         await store.ReplaceRegistryAsync("fcc", Rows(new RegistryEntry("K1ABC"), new RegistryEntry("K1ABD")), 2, Week1, TestContext.Current.CancellationToken);

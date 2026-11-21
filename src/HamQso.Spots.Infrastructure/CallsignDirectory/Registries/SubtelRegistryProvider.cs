@@ -27,7 +27,9 @@ public sealed class SubtelRegistryProvider(HttpClient http) : CallsignRegistryPr
     {
         var html = await Http.GetStringAsync(Page, cancellationToken).ConfigureAwait(false);
         var lists = SubtelRegistryFormat.ListLinks(html, Page);
-        if (lists.Count == 0) throw new InvalidDataException("no LIC_VIGENTES list is linked from the SUBTEL page");
+        // Two lists (Novicio/General/Superior and Aspirantes): with one missing the other alone would pass the
+        // minimum and delete the holders of the lost one.
+        if (lists.Count < 2) throw new InvalidDataException($"{lists.Count} LIC_VIGENTES lists linked from the SUBTEL page, 2 expected");
         foreach (var url in lists)
         {
             await using var file = await DownloadAsync(url, cancellationToken).ConfigureAwait(false);

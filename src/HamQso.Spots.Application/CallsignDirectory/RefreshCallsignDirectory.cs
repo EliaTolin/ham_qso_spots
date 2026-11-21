@@ -32,6 +32,12 @@ public sealed class RefreshCallsignDirectory(
 {
     public static readonly TimeSpan Every = TimeSpan.FromDays(7);
 
+    /// <summary>
+    /// A register still running after this is stopped and recorded as failed: a server that stops sending without
+    /// closing the connection must not hold the other registers (nor a Postgres transaction) for ever.
+    /// </summary>
+    public TimeSpan MaxDuration { get; init; } = TimeSpan.FromHours(1);
+
     public async Task<IReadOnlyList<RegistryRefresh>> RunAsync(CancellationToken cancellationToken)
     {
         var last = await store.LastImportsAsync(cancellationToken).ConfigureAwait(false);
@@ -51,15 +57,17 @@ public sealed class RefreshCallsignDirectory(
 
     private async Task<RegistryRefresh> RefreshAsync(ICallsignRegistryProvider provider, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(MaxDuration);
         try
         {
             var today = DateOnly.FromDateTime(now.UtcDateTime);
             var import = await store.ReplaceRegistryAsync(
                 provider.Id,
-                Normalized(provider.ReadAsync(cancellationToken), today, cancellationToken),
+                Normalized(provider.ReadAsync(limit.Token), today, limit.Token),
                 provider.MinimumEntries,
                 now,
-                cancellationToken).ConfigureAwait(false);
+                limit.Token).ConfigureAwait(false);
             return new RegistryRefresh(
                 provider.Id,
                 import.Applied ? RegistryRefreshOutcome.Imported : RegistryRefreshOutcome.TooFew,
@@ -68,8 +76,18 @@ public sealed class RefreshCallsignDirectory(
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            var error = $"{e.GetType().Name}: {e.Message}";
-            await store.RecordFailureAsync(provider.Id, error, now, cancellationToken).ConfigureAwait(false);
+            var error = limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested
+                ? $"stopped after {MaxDuration}"
+                : $"{e.GetType().Name}: {e.Message}";
+            try
+            {
+                await store.RecordFailureAsync(provider.Id, error, now, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The database is often the failure itself: the run goes on with the next register, the outcome
+                // carries the original error.
+            }
             return new RegistryRefresh(provider.Id, RegistryRefreshOutcome.Failed, Error: error);
         }
     }

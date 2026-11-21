@@ -126,15 +126,17 @@ public static partial class BnetzaRegistryFormat
         }
         else
         {
-            name = rest;
+            // No separator: only a name (a holder who objected), unless digits show a street or postcode glued to
+            // it; then the name cannot be told apart from the address and none is kept (never a street as a name).
+            name = rest.Any(char.IsAsciiDigit) ? "" : rest;
         }
+        if (rest.Length == 0) return null;
         name = name.Trim().TrimEnd(',');
-        if (name.Length == 0) return null;
         var town = Town().Matches(address) is { Count: > 0 } towns ? towns[^1] : null;
         return new RegistryEntry(head.Groups["call"].Value)
         {
             // A club list prints the person responsible for the station, not a club name: not the station's name.
-            Name = ClubLists.Contains(list) ? null : name,
+            Name = ClubLists.Contains(list) || name.Length == 0 ? null : name,
             City = town?.Groups["town"].Value.Trim(),
             Postcode = town?.Groups["plz"].Value,
             Locator = address.Split(',').Select(s => s.Trim()).FirstOrDefault(s => Locator().IsMatch(s)),

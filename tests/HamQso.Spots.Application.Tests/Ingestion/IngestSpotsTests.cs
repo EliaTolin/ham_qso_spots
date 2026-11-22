@@ -259,7 +259,7 @@ public sealed class IngestSpotsTests : IDisposable
     }
 
     /// <summary>Gives every saved spot the next seq, as Postgres does.</summary>
-    private sealed class FakeStore : ISpotStore
+    internal sealed class FakeStore : ISpotStore
     {
         private long seq;
 
@@ -283,7 +283,7 @@ public sealed class IngestSpotsTests : IDisposable
         public Task<int> DeleteOlderThanAsync(DateTimeOffset before, CancellationToken cancellationToken) => Task.FromResult(0);
     }
 
-    private sealed class FakePublisher : ISpotPublisher
+    internal sealed class FakePublisher : ISpotPublisher
     {
         private readonly List<(string Topic, IReadOnlyList<Spot> Spots)> messages = [];
 
@@ -298,7 +298,7 @@ public sealed class IngestSpotsTests : IDisposable
         }
     }
 
-    private sealed class FakeAlerts : IAlertNotifier
+    internal sealed class FakeAlerts : IAlertNotifier
     {
         public List<AlertSpot> Notified { get; } = [];
 

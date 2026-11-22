@@ -84,4 +84,16 @@ public sealed record Spot
 
     /// <summary>Locator of the spotter, sent by some telnet nodes.</summary>
     public string? SpotterLocator { get; init; }
+
+    /// <summary>F155: the station's holder from the national licence registers (<c>callsign_directory</c>, F154).</summary>
+    public string? OperatorName { get; init; }
+
+    /// <summary>F155: the holder's city; only for a callsign without "/" (a portable or foreign call is elsewhere).</summary>
+    public string? OperatorCity { get; init; }
+
+    /// <summary>F155: state, province, prefecture… in the register's form ("NY", "茨城県"); same rule as the city.</summary>
+    public string? OperatorRegion { get; init; }
+
+    /// <summary>F155: a locator the register gives (4 or 6 characters, never an estimate); same rule as the city.</summary>
+    public string? OperatorLocator { get; init; }
 }

@@ -152,8 +152,11 @@ public static class ServiceCollectionExtensions
     /// </summary>
     private static void AddCallsignDirectory(IServiceCollection services, IConfiguration configuration)
     {
+        // F155: the spots coming in read the table also when the imports are off (a local run: an empty table).
+        services.AddSingleton<PostgresCallsignDirectoryStore>();
+        services.AddSingleton<ICallsignDirectoryReader>(sp => sp.GetRequiredService<PostgresCallsignDirectoryStore>());
         if (!configuration.GetValue("CallsignDirectory:Enabled", false)) return;
-        services.AddSingleton<ICallsignDirectoryStore, PostgresCallsignDirectoryStore>();
+        services.AddSingleton<ICallsignDirectoryStore>(sp => sp.GetRequiredService<PostgresCallsignDirectoryStore>());
         AddRegistry<FccRegistryProvider>(services);
         AddRegistry<MicRegistryProvider>(services);
         AddRegistry<AnatelRegistryProvider>(services);

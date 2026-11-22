@@ -1,4 +1,5 @@
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Domain.CallsignDirectory;
 using HamQso.Spots.Domain.Spots;
 using Microsoft.Extensions.Logging;
 
@@ -19,7 +20,8 @@ public sealed partial class IngestSpots(
     IAlertNotifier alerts,
     TimeProvider time,
     ILogger<IngestSpots> logger,
-    IProtectionTap? protection = null) : IDisposable
+    IProtectionTap? protection = null,
+    ICallsignDirectoryReader? directory = null) : IDisposable
 {
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -88,8 +90,28 @@ public sealed partial class IngestSpots(
         }
     }
 
+    /// <summary>
+    /// F155: the holder of each spotted station from <c>callsign_directory</c>. A directory that cannot be read only
+    /// leaves the spots without it: they are saved and published all the same.
+    /// </summary>
+    private async Task<Spot[]> WithOperatorsAsync(Spot[] spots, CancellationToken cancellationToken)
+    {
+        if (directory is null) return spots;
+        try
+        {
+            var stations = await directory.FindAsync([.. spots.Select(SpotOperators.KeyOf).Distinct()], cancellationToken).ConfigureAwait(false);
+            return [.. spots.Select(s => SpotOperators.With(s, stations.GetValueOrDefault(SpotOperators.KeyOf(s))))];
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogStepFailed(logger, e, "callsign directory");
+            return spots;
+        }
+    }
+
     private async Task SaveAndPublishAsync(Spot[] changed, CancellationToken cancellationToken)
     {
+        changed = await WithOperatorsAsync(changed, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<Spot> saved;
         try
         {

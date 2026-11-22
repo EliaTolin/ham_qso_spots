@@ -42,3 +42,10 @@ public interface ICallsignDirectoryStore
 
 /// <summary>Outcome of one import: <see cref="Applied"/> false when the read had fewer callsigns than the minimum.</summary>
 public sealed record RegistryImport(bool Applied, int Callsigns, int Deleted);
+
+/// <summary>F155: the stations of <c>callsign_directory</c>, read for the spots coming in.</summary>
+public interface ICallsignDirectoryReader
+{
+    /// <summary>The stations known among <paramref name="callsigns"/> (base callsigns), by callsign; the others are missing.</summary>
+    Task<IReadOnlyDictionary<string, DirectoryStation>> FindAsync(IReadOnlyCollection<string> callsigns, CancellationToken cancellationToken);
+}

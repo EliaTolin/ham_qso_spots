@@ -54,3 +54,9 @@ alter table dx_spots add column if not exists eqsl boolean;
 
 -- QRT (B29, 28/10/2026): the activator went QRT (SOTA "QRT" spot); the apps close the activation.
 alter table dx_spots add column if not exists qrt boolean not null default false;
+
+-- F155 (22/11/2026): the station's holder from callsign_directory (F154), for the apps' detail without a callbook.
+alter table dx_spots add column if not exists operator_name text;
+alter table dx_spots add column if not exists operator_city text;
+alter table dx_spots add column if not exists operator_region text;
+alter table dx_spots add column if not exists operator_locator text;

@@ -109,6 +109,22 @@ public sealed class PostgresCallsignDirectoryStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task F155_the_stations_of_a_batch_are_found_by_callsign_the_unknown_ones_are_missing()
+    {
+        await store.ReplaceRegistryAsync("fcc", Rows(
+            new RegistryEntry("W1AW") { Name = "ARRL HQ OPERATORS CLUB", City = "NEWINGTON", Region = "CT", Locator = "FN31" },
+            new RegistryEntry("AA0AA") { Name = "WILLIAM MONKS", FirstName = "WILLIAM", LastName = "MONKS", City = "Lincoln", Region = "NE" }),
+            1, Week1, TestContext.Current.CancellationToken);
+
+        var found = await store.FindAsync(["W1AW", "AA0AA", "IK2ABC"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(["AA0AA", "W1AW"], found.Keys.Order());
+        Assert.Equal(new DirectoryStation("ARRL HQ OPERATORS CLUB", null, null, "NEWINGTON", "CT", "FN31"), found["W1AW"]);
+        Assert.Equal(("WILLIAM", "MONKS"), (found["AA0AA"].FirstName, found["AA0AA"].LastName));
+        Assert.Empty(await store.FindAsync([], TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Fewer_callsigns_than_the_minimum_change_nothing_and_record_why()
     {
         await store.ReplaceRegistryAsync("fcc", Rows(new RegistryEntry("K1ABC"), new RegistryEntry("K1ABD")), 2, Week1, TestContext.Current.CancellationToken);

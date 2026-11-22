@@ -13,7 +13,7 @@ namespace HamQso.Spots.Infrastructure.CallsignDirectory;
 /// per callsign (the first value of each field in register order), callsigns gone from the register deleted. Creates
 /// its tables when needed (idempotent).
 /// </summary>
-public sealed class PostgresCallsignDirectoryStore(NpgsqlDataSource dataSource) : ICallsignDirectoryStore
+public sealed class PostgresCallsignDirectoryStore(NpgsqlDataSource dataSource) : ICallsignDirectoryStore, ICallsignDirectoryReader
 {
     /// <summary>The merge of a big register (FCC, 738k callsigns) takes minutes on a small server, not 30 s.</summary>
     private const int ImportTimeoutSeconds = 1800;
@@ -112,6 +112,22 @@ public sealed class PostgresCallsignDirectoryStore(NpgsqlDataSource dataSource) 
             callsigns = coalesce(excluded.callsigns, callsign_registry_runs.callsigns),
             last_error = excluded.last_error
         """;
+
+    /// <summary>F155: one query by primary key for the spots of a batch (well under a millisecond).</summary>
+    public async Task<IReadOnlyDictionary<string, DirectoryStation>> FindAsync(IReadOnlyCollection<string> callsigns, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(callsigns);
+        if (callsigns.Count == 0) return new Dictionary<string, DirectoryStation>();
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<StationRow>(new CommandDefinition(
+            "select callsign, name, first_name as FirstName, last_name as LastName, city, region, locator " +
+            "from callsign_directory where callsign = any(@Callsigns)",
+            new { Callsigns = callsigns.ToArray() },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return rows.ToDictionary(r => r.Callsign, r => new DirectoryStation(r.Name, r.FirstName, r.LastName, r.City, r.Region, r.Locator));
+    }
+
+    private sealed record StationRow(string Callsign, string? Name, string? FirstName, string? LastName, string? City, string? Region, string? Locator);
 
     public async Task<IReadOnlyDictionary<string, DateTimeOffset>> LastImportsAsync(CancellationToken cancellationToken)
     {

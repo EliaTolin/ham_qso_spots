@@ -62,6 +62,14 @@ internal sealed record SpotRow
 
     public bool Qrt { get; init; }
 
+    public string? OperatorName { get; init; }
+
+    public string? OperatorCity { get; init; }
+
+    public string? OperatorRegion { get; init; }
+
+    public string? OperatorLocator { get; init; }
+
     public static SpotRow From(Spot s) => new()
     {
         Program = SpotJson.Name(s.Program),
@@ -91,6 +99,10 @@ internal sealed record SpotRow
         Comment = s.Comment,
         SpotterLocator = s.SpotterLocator,
         Qrt = s.Qrt,
+        OperatorName = s.OperatorName,
+        OperatorCity = s.OperatorCity,
+        OperatorRegion = s.OperatorRegion,
+        OperatorLocator = s.OperatorLocator,
     };
 
     public Spot ToSpot() => new()
@@ -123,5 +135,9 @@ internal sealed record SpotRow
         Comment = Comment,
         SpotterLocator = SpotterLocator,
         Qrt = Qrt,
+        OperatorName = OperatorName,
+        OperatorCity = OperatorCity,
+        OperatorRegion = OperatorRegion,
+        OperatorLocator = OperatorLocator,
     };
 }

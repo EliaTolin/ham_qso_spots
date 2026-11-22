@@ -48,7 +48,7 @@ public sealed class PostgresSpotStoreTests : IAsyncLifetime
     [Fact]
     public async Task A_saved_spot_comes_back_the_same()
     {
-        var spot = Dx("JA1ABC");
+        var spot = Dx("JA1ABC") with { OperatorName = "TARO YAMADA", OperatorCity = "古河市", OperatorRegion = "茨城県", OperatorLocator = "PM96" };
         var pota = new Spot
         {
             Program = SpotProgram.Pota,
@@ -86,6 +86,18 @@ public sealed class PostgresSpotStoreTests : IAsyncLifetime
         var loaded = Assert.Single(await store.LoadSinceAsync(Now.AddHours(-1), TestContext.Current.CancellationToken));
         Assert.Equal(["DXFun", "HamQTH"], loaded.Feeds);
         Assert.Equal(["EA4RCH-#", "DL1HBT"], loaded.Spotters);
+    }
+
+    [Fact]
+    public async Task F155_a_spot_whose_holder_is_found_later_is_saved_again_with_a_new_seq()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var first = (await store.SaveAsync([Dx("N3QE")], ct)).Single();
+
+        var again = await store.SaveAsync([Dx("N3QE") with { OperatorName = "TIMOTHY SHOPPA" }], ct);
+
+        Assert.True(Assert.Single(again).Seq > first.Seq);
+        Assert.Equal("TIMOTHY SHOPPA", (await store.LoadSinceAsync(Now.AddHours(-1), ct)).Single().OperatorName);
     }
 
     [Fact]

@@ -39,15 +39,15 @@ public sealed class CallsignDirectoryWorkerTests
     [Fact]
     public async Task A_register_imported_this_week_is_not_read_again_at_the_next_check()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new WaitingTime(Start);
         var store = new MemoryStore();
         var fcc = new Provider("fcc", 1, "K1ABC");
         using var worker = new CallsignDirectoryWorker(new RefreshCallsignDirectory([fcc], store, time), time, new ListLogger());
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await WaitFor(() => fcc.Reads == 1);
+        await WaitFor(() => fcc.Reads == 1 && time.Timers == 1);
         time.Advance(CallsignDirectoryWorker.CheckEvery);
-        await WaitFor(() => store.Runs == 2);
+        await WaitFor(() => store.Runs == 2 && time.Timers == 2);
         Assert.Equal(1, fcc.Reads);
 
         time.Advance(RefreshCallsignDirectory.Every);
@@ -58,14 +58,14 @@ public sealed class CallsignDirectoryWorkerTests
     [Fact]
     public async Task A_store_that_cannot_be_read_is_logged_and_tried_again_later()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new WaitingTime(Start);
         var store = new MemoryStore { DownOnce = true };
         var logs = new ListLogger();
         var fcc = new Provider("fcc", 1, "K1ABC");
         using var worker = new CallsignDirectoryWorker(new RefreshCallsignDirectory([fcc], store, time), time, logs);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await WaitFor(() => logs.Lines.Count == 1);
+        await WaitFor(() => logs.Lines.Count == 1 && time.Timers == 1);
         Assert.Equal("Error: Callsign directory: refresh failed", logs.Lines[0]);
 
         time.Advance(CallsignDirectoryWorker.CheckEvery);
@@ -149,6 +149,20 @@ public sealed class CallsignDirectoryWorkerTests
         }
 
         public Task RecordFailureAsync(string registry, string reason, DateTimeOffset at, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>Counts the waits started, so that a test moves the clock only once the worker is waiting.</summary>
+    private sealed class WaitingTime(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private int timers;
+
+        public int Timers => Volatile.Read(ref timers);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Increment(ref timers);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
     }
 
     private sealed class ListLogger : ILogger<CallsignDirectoryWorker>

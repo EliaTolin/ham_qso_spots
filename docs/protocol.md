@@ -54,6 +54,10 @@ Every spot, in REST answers and MQTT messages, is a JSON object with these field
 | `latitude`, `longitude` | number | no | Position of the reference (xOTA) |
 | `comment` | string | no | Comment of the spotter |
 | `spotter_locator` | string | no | Locator of the spotter (some telnet nodes send it) |
+| `operator_name` | string | no | F155: the holder of the station's licence, from the national public registers (`callsign_directory`, F154: FCC, MIC, BNetzA…), looked up by the base callsign; as the register writes it (often uppercase). Missing when the station is not in a register |
+| `operator_city` | string | no | F155: the holder's city; only for a callsign without `/` (a portable or foreign call is elsewhere) |
+| `operator_region` | string | no | F155: state, province, prefecture… in the register's form (`PA`, `茨城県`); same rule as `operator_city`. For a US station it is the two-letter state |
+| `operator_locator` | string | no | F155: a Maidenhead locator the register gives (4 or 6 characters, never an estimate); same rule as `operator_city` |
 
 A DX spot (several sources merged into one):
 

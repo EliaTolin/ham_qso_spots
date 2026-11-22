@@ -1,0 +1,48 @@
+{
+  "seq": 8123,
+  "full": false,
+  "spots": [
+    {
+      "program": "dx",
+      "seq": 8123,
+      "spot_key": "N3QE_28400.0_202611221915",
+      "callsign": "N3QE",
+      "frequency_khz": 28400,
+      "spot_time": "2026-11-22T19:15:00+00:00",
+      "feeds": ["DXFun"],
+      "spotters": ["IK5PWJ"],
+      "band": "10m",
+      "mode": "USB",
+      "mode_source": "band_plan",
+      "mode_category": "phone",
+      "dxcc": 291,
+      "continent": "NA",
+      "spot_count": 1,
+      "qrt": false,
+      "operator_name": "TIMOTHY SHOPPA",
+      "operator_city": "Haverford",
+      "operator_region": "PA",
+      "operator_locator": "FN20"
+    },
+    {
+      "program": "pota",
+      "seq": 8122,
+      "spot_key": "W6/K1ABC_US-0001_20m",
+      "callsign": "W6/K1ABC",
+      "frequency_khz": 14074,
+      "spot_time": "2026-11-22T19:14:00+00:00",
+      "feeds": ["POTA"],
+      "spotters": [],
+      "band": "20m",
+      "mode": "FT8",
+      "mode_source": "reported",
+      "mode_category": "digital",
+      "reference": "US-0001",
+      "dxcc": 291,
+      "continent": "NA",
+      "spot_count": 2,
+      "qrt": false,
+      "operator_name": "JOHN SMITH"
+    }
+  ]
+}

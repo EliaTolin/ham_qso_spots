@@ -58,6 +58,7 @@ Every spot, in REST answers and MQTT messages, is a JSON object with these field
 | `operator_city` | string | no | F155: the holder's city; only for a callsign without `/` (a portable or foreign call is elsewhere) |
 | `operator_region` | string | no | F155: state, province, prefecture… in the register's form (`PA`, `茨城県`); same rule as `operator_city`. For a US station it is the two-letter state |
 | `operator_locator` | string | no | F155: a Maidenhead locator the register gives (4 or 6 characters, never an estimate); same rule as `operator_city` |
+| `hamqso` | bool | no | F172: `true` when the station uses HamQSO (its base callsign is the base callsign of a signed-in account; `IU4FAB/P` and `EA/IU4FAB` are `IU4FAB`); missing otherwise. The list is read from Supabase (`hamqso_member_bases`) every 10 minutes; right after a restart, before the first read, a spot keeps the value it had in the archive |
 
 A DX spot (several sources merged into one):
 

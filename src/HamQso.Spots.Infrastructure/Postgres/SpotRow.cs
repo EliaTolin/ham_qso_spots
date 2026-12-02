@@ -70,6 +70,8 @@ internal sealed record SpotRow
 
     public string? OperatorLocator { get; init; }
 
+    public bool? Hamqso { get; init; }
+
     public static SpotRow From(Spot s) => new()
     {
         Program = SpotJson.Name(s.Program),
@@ -103,6 +105,7 @@ internal sealed record SpotRow
         OperatorCity = s.OperatorCity,
         OperatorRegion = s.OperatorRegion,
         OperatorLocator = s.OperatorLocator,
+        Hamqso = s.Hamqso,
     };
 
     public Spot ToSpot() => new()
@@ -139,5 +142,7 @@ internal sealed record SpotRow
         OperatorCity = OperatorCity,
         OperatorRegion = OperatorRegion,
         OperatorLocator = OperatorLocator,
+        // F172: read back for the wire and the history, where only true is said.
+        Hamqso = Hamqso == true ? true : null,
     };
 }

@@ -96,4 +96,10 @@ public sealed record Spot
 
     /// <summary>F155: a locator the register gives (4 or 6 characters, never an estimate); same rule as the city.</summary>
     public string? OperatorLocator { get; init; }
+
+    /// <summary>
+    /// F172: the station uses HamQSO (its base callsign is an account's). Published only as true (false and null are
+    /// absent from the JSON); in the archive false is "not a member" and null "not known yet" (the list not read).
+    /// </summary>
+    public bool? Hamqso { get; init; }
 }

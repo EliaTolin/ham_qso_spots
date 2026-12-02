@@ -89,6 +89,44 @@ public sealed class PostgresSpotStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task F172_a_spot_of_a_hamqso_user_comes_back_with_hamqso_and_is_saved_again_when_it_changes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var first = (await store.SaveAsync([Dx("IU4FAB")], ct)).Single();
+        Assert.Null(first.Hamqso);
+
+        var again = await store.SaveAsync([Dx("IU4FAB") with { Hamqso = true }], ct);
+
+        Assert.True(Assert.Single(again).Seq > first.Seq);
+        Assert.True((await store.LoadSinceAsync(Now.AddHours(-1), ct)).Single().Hamqso);
+    }
+
+    [Fact]
+    public async Task F172_a_spot_saved_before_the_member_list_is_read_keeps_its_hamqso()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await store.SaveAsync([Pota("F172") with { Callsign = "IU4FAB", SpotTime = Now.AddMinutes(-10), Hamqso = true }], ct);
+
+        // The server just restarted: the list is not read yet (null), a newer spot of the same activation comes.
+        var saved = await store.SaveAsync([Pota("F172") with { Callsign = "IU4FAB", SpotTime = Now.AddMinutes(-5) }], ct);
+
+        Assert.True(Assert.Single(saved).Hamqso);
+        Assert.True((await store.LoadSinceAsync(Now.AddHours(-1), ct)).Single().Hamqso);
+    }
+
+    [Fact]
+    public async Task F172_a_station_that_no_longer_uses_hamqso_loses_the_mark_and_the_history_never_says_false()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await store.SaveAsync([Pota("F172") with { Callsign = "IU4FAB", SpotTime = Now.AddMinutes(-10), Hamqso = true }], ct);
+
+        var saved = await store.SaveAsync([Pota("F172") with { Callsign = "IU4FAB", SpotTime = Now.AddMinutes(-5), Hamqso = false }], ct);
+
+        Assert.False(Assert.Single(saved).Hamqso);
+        Assert.Null((await store.LoadSinceAsync(Now.AddHours(-1), ct)).Single().Hamqso);
+    }
+
+    [Fact]
     public async Task F155_a_spot_whose_holder_is_found_later_is_saved_again_with_a_new_seq()
     {
         var ct = TestContext.Current.CancellationToken;

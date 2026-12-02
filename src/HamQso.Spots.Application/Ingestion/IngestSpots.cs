@@ -1,3 +1,4 @@
+using HamQso.Spots.Application.Members;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.CallsignDirectory;
 using HamQso.Spots.Domain.Spots;
@@ -21,7 +22,8 @@ public sealed partial class IngestSpots(
     TimeProvider time,
     ILogger<IngestSpots> logger,
     IProtectionTap? protection = null,
-    ICallsignDirectoryReader? directory = null) : IDisposable
+    ICallsignDirectoryReader? directory = null,
+    HamqsoMemberRegistry? members = null) : IDisposable
 {
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -109,9 +111,19 @@ public sealed partial class IngestSpots(
         }
     }
 
+    /// <summary>
+    /// F172: whether each spotted station uses HamQSO. Without the registry (local run) or before its first read the
+    /// spots stay without an answer, and the archive keeps the one it has.
+    /// </summary>
+    private Spot[] WithMembers(Spot[] spots) => members?.Current is { } now ? [.. spots.Select(now.Mark)] : spots;
+
+    /// <summary>F172: on the wire only true; false (not a member) is absent, as null.</summary>
+    private static Spot ForWire(Spot spot) => spot.Hamqso == false ? spot with { Hamqso = null } : spot;
+
     private async Task SaveAndPublishAsync(Spot[] changed, CancellationToken cancellationToken)
     {
         changed = await WithOperatorsAsync(changed, cancellationToken).ConfigureAwait(false);
+        changed = WithMembers(changed);
         IReadOnlyList<Spot> saved;
         try
         {
@@ -123,7 +135,7 @@ public sealed partial class IngestSpots(
             LogStepFailed(logger, e, "save");
             return;
         }
-        foreach (var topic in saved.GroupBy(SpotTopics.Of))
+        foreach (var topic in saved.Select(ForWire).GroupBy(SpotTopics.Of))
         {
             await RunAsync("publish", () => publisher.PublishAsync(topic.Key, [.. topic], cancellationToken)).ConfigureAwait(false);
         }

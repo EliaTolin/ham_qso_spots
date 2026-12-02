@@ -1,0 +1,43 @@
+{
+  "seq": 9001,
+  "full": false,
+  "spots": [
+    {
+      "program": "dx",
+      "seq": 9001,
+      "spot_key": "IU4FAB/P_14025.0_202612022000",
+      "callsign": "IU4FAB/P",
+      "frequency_khz": 14025,
+      "spot_time": "2026-12-02T20:00:00+00:00",
+      "feeds": ["DXFun"],
+      "spotters": ["IK5PWJ"],
+      "band": "20m",
+      "mode": "CW",
+      "mode_source": "band_plan",
+      "mode_category": "cw",
+      "dxcc": 248,
+      "continent": "EU",
+      "spot_count": 1,
+      "qrt": false,
+      "hamqso": true
+    },
+    {
+      "program": "dx",
+      "seq": 9000,
+      "spot_key": "IK2ABC_7010.0_202612022000",
+      "callsign": "IK2ABC",
+      "frequency_khz": 7010,
+      "spot_time": "2026-12-02T20:00:00+00:00",
+      "feeds": ["DXFun"],
+      "spotters": [],
+      "band": "40m",
+      "mode": "CW",
+      "mode_source": "band_plan",
+      "mode_category": "cw",
+      "dxcc": 248,
+      "continent": "EU",
+      "spot_count": 1,
+      "qrt": false
+    }
+  ]
+}

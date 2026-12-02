@@ -60,3 +60,6 @@ alter table dx_spots add column if not exists operator_name text;
 alter table dx_spots add column if not exists operator_city text;
 alter table dx_spots add column if not exists operator_region text;
 alter table dx_spots add column if not exists operator_locator text;
+
+-- F172 (02/12/2026): the station uses HamQSO (its base callsign is an account's); null otherwise.
+alter table dx_spots add column if not exists hamqso boolean;

@@ -5,6 +5,7 @@ using HamQso.Spots.Application.Dedup;
 using HamQso.Spots.Application.Health;
 using HamQso.Spots.Application.Ingestion;
 using HamQso.Spots.Application.Proxy;
+using HamQso.Spots.Application.Members;
 using HamQso.Spots.Application.Protection;
 using HamQso.Spots.Domain.Protection;
 using HamQso.Spots.Application.Rbn;
@@ -19,6 +20,7 @@ using HamQso.Spots.Infrastructure.Catalog;
 using HamQso.Spots.Infrastructure.Mqtt;
 using HamQso.Spots.Infrastructure.Postgres;
 using HamQso.Spots.Infrastructure.Profiles;
+using HamQso.Spots.Infrastructure.Members;
 using HamQso.Spots.Infrastructure.Protection;
 using HamQso.Spots.Infrastructure.Proxy;
 using HamQso.Spots.Infrastructure.Rbn;
@@ -139,6 +141,14 @@ public static class ServiceCollectionExtensions
 
         AddCallsignProtection(services, configuration);
         AddCallsignDirectory(services, configuration);
+
+        // F172: which spotted stations use HamQSO (needs the secret key; a local run marks none).
+        if (!string.IsNullOrWhiteSpace(configuration[$"{SupabaseOptions.Section}:SecretKey"]))
+        {
+            services.AddHttpClient<IHamqsoMemberSource, SupabaseHamqsoMembers>(c => c.Timeout = TimeSpan.FromSeconds(30));
+            services.AddSingleton<HamqsoMemberRegistry>();
+            services.AddHostedService<HamqsoMemberWorker>();
+        }
 
         services.AddHostedService<IngestionWorker>();
         services.AddHostedService<RetentionWorker>();

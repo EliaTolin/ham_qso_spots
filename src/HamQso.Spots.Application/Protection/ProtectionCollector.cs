@@ -1,6 +1,7 @@
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.Protection;
 using HamQso.Spots.Domain.Radio;
+using HamQso.Spots.Domain.Spots;
 
 namespace HamQso.Spots.Application.Protection;
 
@@ -31,6 +32,8 @@ public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseA
         foreach (var row in accepted)
         {
             var spot = row.Spot;
+            // F183: the aggregated RBN spot is made of lines already offered one by one (OfferRbn).
+            if (spot.Program == SpotProgram.Rbn) continue;
             if (protectedCalls.Match(spot.Callsign) is not { } owner || spot.Band is not { } band) continue;
             foreach (var spotter in spot.Spotters)
             {

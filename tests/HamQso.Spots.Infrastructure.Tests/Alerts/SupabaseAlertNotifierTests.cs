@@ -64,6 +64,26 @@ public class SupabaseAlertNotifierTests
     }
 
     [Fact]
+    public async Task F183_a_batch_past_500_spots_goes_in_calls_of_500_none_is_dropped()
+    {
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler);
+        var notifier = new SupabaseAlertNotifier(
+            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance);
+        var spot = Dx("CW 12 dB 25 WPM CQ");
+        var spots = Enumerable.Range(0, 1201).Select(i => new AlertSpot(spot with { SpotKey = $"K{i}" }, Respot: false)).ToArray();
+
+        await notifier.NotifyAsync(spots, TestContext.Current.CancellationToken);
+
+        var sizes = handler.Requests.Select(r =>
+        {
+            using var body = JsonDocument.Parse(r.Body);
+            return body.RootElement.GetProperty("spots").GetArrayLength();
+        });
+        Assert.Equal([500, 500, 201], sizes);
+    }
+
+    [Fact]
     public void Only_a_reported_mode_is_pushed_the_band_plan_one_only_feeds_the_filters()
     {
         var reported = AlertSpotPayload.From(Dx("CW 12 dB 25 WPM CQ"));

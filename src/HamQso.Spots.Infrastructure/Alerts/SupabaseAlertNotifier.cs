@@ -15,6 +15,12 @@ public sealed class SupabaseAlertNotifier(IOptions<SupabaseOptions> options, Htt
     /// <summary>Name of the alerts call in /health.</summary>
     public const string HealthName = "alerts";
 
+    /// <summary>
+    /// Spots in one call: the function reads at most this many (MAX_SPOTS in alert_spots/api/parse-spots.ts);
+    /// a bigger batch (the RBN drain, F183) goes in more calls, none dropped.
+    /// </summary>
+    public const int MaxSpotsPerCall = 500;
+
     private readonly Client functions = new(
         new Uri(options.Value.Url, "functions/v1").ToString(),
         null,
@@ -27,11 +33,14 @@ public sealed class SupabaseAlertNotifier(IOptions<SupabaseOptions> options, Htt
         var key = options.Value.SecretKey;
         try
         {
-            await functions.Invoke(options.Value.AlertsFunction, key, new Client.InvokeFunctionOptions
+            foreach (var chunk in spots.Chunk(MaxSpotsPerCall))
             {
-                Headers = { ["apikey"] = key },
-                Body = { ["spots"] = spots.Select(a => AlertSpotPayload.From(a.Spot, a.Respot)).ToArray() },
-            }, cancellationToken).ConfigureAwait(false);
+                await functions.Invoke(options.Value.AlertsFunction, key, new Client.InvokeFunctionOptions
+                {
+                    Headers = { ["apikey"] = key },
+                    Body = { ["spots"] = chunk.Select(a => AlertSpotPayload.From(a.Spot, a.Respot)).ToArray() },
+                }, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {

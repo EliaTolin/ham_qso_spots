@@ -64,6 +64,27 @@ public class ProtectionCollectorTests
     }
 
     [Fact]
+    public async Task F183_an_aggregated_RBN_spot_is_not_counted_again_its_lines_already_were()
+    {
+        var agg = new UseAggregator();
+        var collector = await Protected.CollectorAsync(agg, "IN3FOB");
+        var rbn = new AlertSpot(SpotEnrichment.Enrich(new Spot
+        {
+            Program = SpotProgram.Rbn,
+            SpotKey = "IN3FOB_7020_202611130314",
+            Callsign = "IN3FOB",
+            FrequencyKhz = 7020,
+            SpotTime = Now,
+            Feeds = ["RBN"],
+            Spotters = ["DF7GB-#", "DK8NE-#"],
+        }), Respot: false);
+
+        collector.OfferSpots([rbn]);
+
+        Assert.Empty(agg.Drain(Now.AddMinutes(1)));
+    }
+
+    [Fact]
     public async Task C3_a_self_spot_is_excluded_whatever_the_ssid()
     {
         var agg = new UseAggregator();

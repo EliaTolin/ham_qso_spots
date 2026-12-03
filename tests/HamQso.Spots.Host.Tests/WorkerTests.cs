@@ -113,7 +113,7 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Retention_deletes_spots_older_than_7_days_at_start_and_every_hour_also_after_an_error()
+    public async Task Retention_deletes_the_expired_spots_at_start_and_every_hour_also_after_an_error()
     {
         var rbn = new RbnActivityDeletes();
         using var worker = new RetentionWorker(store, rbn, time, NullLogger<RetentionWorker>.Instance);
@@ -124,10 +124,10 @@ public sealed class WorkerTests : IDisposable
         await AdvanceUntil(TimeSpan.FromHours(1), () => store.DeleteCalls.Count >= 2);
         await worker.StopAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(Now - RetentionWorker.Window, store.DeleteCalls[0]);
+        Assert.Equal(Now, store.DeleteCalls[0]);
         Assert.Equal(TimeSpan.FromHours(1), store.DeleteCalls[1] - store.DeleteCalls[0]);
         // F71: the RBN activity is kept 48 hours (the first round failed before it).
-        Assert.Equal(store.DeleteCalls[1] + RetentionWorker.Window - TimeSpan.FromHours(48), rbn.Calls[0]);
+        Assert.Equal(store.DeleteCalls[1] - TimeSpan.FromHours(48), rbn.Calls[0]);
     }
 
     private sealed class RbnActivityDeletes : IRbnActivityStore
@@ -209,9 +209,9 @@ public sealed class WorkerTests : IDisposable
         public Task<IReadOnlyList<Spot>> LoadSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Spot>>([]);
 
-        public Task<int> DeleteOlderThanAsync(DateTimeOffset before, CancellationToken cancellationToken)
+        public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken cancellationToken)
         {
-            lock (DeleteCalls) DeleteCalls.Add(before);
+            lock (DeleteCalls) DeleteCalls.Add(now);
             if (FailDeletes-- > 0) throw new InvalidOperationException("Postgres down");
             return Task.FromResult(0);
         }

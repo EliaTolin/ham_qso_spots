@@ -11,6 +11,6 @@ public interface ISpotStore
     /// <summary>Spots from <paramref name="since"/> on, oldest first: reloads the dedup and the topics at startup.</summary>
     Task<IReadOnlyList<Spot>> LoadSinceAsync(DateTimeOffset since, CancellationToken cancellationToken);
 
-    /// <summary>Deletes spots older than <paramref name="before"/>; returns how many.</summary>
-    Task<int> DeleteOlderThanAsync(DateTimeOffset before, CancellationToken cancellationToken);
+    /// <summary>Deletes the spots older than their program keeps them at <paramref name="now"/> (<see cref="SpotRetention"/>); returns how many.</summary>
+    Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }

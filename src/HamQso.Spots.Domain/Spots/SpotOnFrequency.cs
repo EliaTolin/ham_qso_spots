@@ -8,7 +8,8 @@ namespace HamQso.Spots.Domain.Spots;
 /// a different choice: among the spots on the frequency the most recent wins,
 /// not the nearest. DX times have only the minute, so ties happen: then the
 /// nearest, then the last saved (seq), then program and spot key, so that the
-/// answer never depends on the order of the rows.
+/// answer never depends on the order of the rows. RBN skimmer spots (F183) are
+/// not considered: they are seen only with the switch on in the cluster list.
 /// </summary>
 public static class SpotOnFrequency
 {
@@ -56,7 +57,7 @@ public static class SpotOnFrequency
         var since = now - MaxAge;
         var until = now + Spot.FutureTolerance;
         return spots
-            .Where(s => !IsQrt(s) && s.FrequencyKhz > 0 && s.SpotTime >= since && s.SpotTime <= until)
+            .Where(s => s.Program != SpotProgram.Rbn && !IsQrt(s) && s.FrequencyKhz > 0 && s.SpotTime >= since && s.SpotTime <= until)
             .Select(s => (Spot: s, Distance: DistanceIfOnFrequency(khz, s)))
             .Where(c => c.Distance is not null)
             .OrderByDescending(c => c.Spot.SpotTime)

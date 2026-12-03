@@ -102,4 +102,13 @@ public sealed record Spot
     /// absent from the JSON); in the archive false is "not a member" and null "not known yet" (the list not read).
     /// </summary>
     public bool? Hamqso { get; init; }
+
+    /// <summary>F183, RBN only: the skimmers that heard the station, the best SNR first (the spotters are their calls with "-#").</summary>
+    public IReadOnlyList<Rbn.SkimmerHeard>? Skimmers { get; init; }
+
+    /// <summary>F183, RBN only: the speed the last skimmer measured, in <see cref="SpeedUnit"/>.</summary>
+    public int? Speed { get; init; }
+
+    /// <summary>F183, RBN only: "WPM" (CW) or "BPS" (RTTY).</summary>
+    public string? SpeedUnit { get; init; }
 }

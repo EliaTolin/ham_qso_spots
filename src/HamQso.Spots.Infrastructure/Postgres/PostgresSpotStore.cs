@@ -20,12 +20,13 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
     private const string Columns =
         "program, spot_key, callsign, frequency_khz, spot_time, feeds, spotters, band, mode, mode_source, mode_category, " +
         "reference, location, dxcc, continent, latitude, longitude, comment, spotter_locator, " +
-        "reference_name, activator_name, altitude_m, points, lotw, eqsl, qrt, operator_name, operator_city, operator_region, operator_locator, hamqso";
+        "reference_name, activator_name, altitude_m, points, lotw, eqsl, qrt, operator_name, operator_city, operator_region, operator_locator, hamqso, skimmers, speed, speed_unit";
 
     private const string Upsert =
         $"insert into dx_spots ({Columns}) values (@Program, @SpotKey, @Callsign, @FrequencyKhz, @SpotTime, @Feeds, @Spotters, " +
         "@Band, @Mode, @ModeSource, @ModeCategory, @Reference, @Location, @Dxcc, @Continent, @Latitude, @Longitude, @Comment, @SpotterLocator, " +
-        "@ReferenceName, @ActivatorName, @AltitudeM, @Points, @Lotw, @Eqsl, @Qrt, @OperatorName, @OperatorCity, @OperatorRegion, @OperatorLocator, @Hamqso) " +
+        "@ReferenceName, @ActivatorName, @AltitudeM, @Points, @Lotw, @Eqsl, @Qrt, @OperatorName, @OperatorCity, @OperatorRegion, @OperatorLocator, @Hamqso, " +
+        "@Skimmers::jsonb, @Speed, @SpeedUnit) " +
         "on conflict (program, spot_key) do update set callsign = excluded.callsign, frequency_khz = excluded.frequency_khz, " +
         "spot_time = excluded.spot_time, feeds = excluded.feeds, spotters = excluded.spotters, band = excluded.band, " +
         "mode = excluded.mode, mode_source = excluded.mode_source, mode_category = excluded.mode_category, " +
@@ -35,6 +36,7 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         "points = excluded.points, lotw = excluded.lotw, eqsl = excluded.eqsl, qrt = excluded.qrt, " +
         "operator_name = excluded.operator_name, operator_city = excluded.operator_city, " +
         "operator_region = excluded.operator_region, operator_locator = excluded.operator_locator, " +
+        "skimmers = excluded.skimmers, speed = excluded.speed, speed_unit = excluded.speed_unit, " +
         // F172: no answer (the member list not read yet, right after a start) keeps the archive's.
         "hamqso = coalesce(excluded.hamqso, dx_spots.hamqso), " +
         // A newer spot of the same row is one more spot of the activation (xOTA; a DX key has the time in it).
@@ -48,13 +50,15 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         "excluded.mode_source, excluded.mode_category, excluded.reference, excluded.location, excluded.dxcc, " +
         "excluded.continent, excluded.latitude, excluded.longitude, excluded.comment, excluded.spotter_locator, " +
         "excluded.reference_name, excluded.activator_name, excluded.altitude_m, excluded.points, excluded.lotw, excluded.eqsl, excluded.qrt, " +
-        "excluded.operator_name, excluded.operator_city, excluded.operator_region, excluded.operator_locator, coalesce(excluded.hamqso, dx_spots.hamqso)" +
+        "excluded.operator_name, excluded.operator_city, excluded.operator_region, excluded.operator_locator, coalesce(excluded.hamqso, dx_spots.hamqso), " +
+        "excluded.skimmers, excluded.speed, excluded.speed_unit" +
         ") is distinct from (" +
         "dx_spots.callsign, dx_spots.frequency_khz, dx_spots.feeds, dx_spots.spotters, dx_spots.band, dx_spots.mode, " +
         "dx_spots.mode_source, dx_spots.mode_category, dx_spots.reference, dx_spots.location, dx_spots.dxcc, " +
         "dx_spots.continent, dx_spots.latitude, dx_spots.longitude, dx_spots.comment, dx_spots.spotter_locator, " +
         "dx_spots.reference_name, dx_spots.activator_name, dx_spots.altitude_m, dx_spots.points, dx_spots.lotw, dx_spots.eqsl, dx_spots.qrt, " +
-        "dx_spots.operator_name, dx_spots.operator_city, dx_spots.operator_region, dx_spots.operator_locator, dx_spots.hamqso)) " +
+        "dx_spots.operator_name, dx_spots.operator_city, dx_spots.operator_region, dx_spots.operator_locator, dx_spots.hamqso, " +
+        "dx_spots.skimmers, dx_spots.speed, dx_spots.speed_unit)) " +
         "returning seq, spot_count as SpotCount, hamqso";
 
     private const string Select =
@@ -62,7 +66,8 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         "mode_source as ModeSource, mode_category as ModeCategory, reference, location, dxcc, continent, latitude, longitude, comment, " +
         "spotter_locator as SpotterLocator, reference_name as ReferenceName, activator_name as ActivatorName, altitude_m as AltitudeM, " +
         "points, spot_count as SpotCount, lotw, eqsl, qrt, operator_name as OperatorName, operator_city as OperatorCity, " +
-        "operator_region as OperatorRegion, operator_locator as OperatorLocator, hamqso from dx_spots";
+        "operator_region as OperatorRegion, operator_locator as OperatorLocator, hamqso, " +
+        "skimmers::text as Skimmers, speed, speed_unit as SpeedUnit from dx_spots";
 
     /// <summary>Program, bands and modes of a <see cref="SpotFilter"/>; "other" is a null band or mode.</summary>
     private const string Where =
@@ -115,10 +120,18 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         return rows.Select(r => r.ToSpot()).ToArray();
     }
 
-    public async Task<int> DeleteOlderThanAsync(DateTimeOffset before, CancellationToken cancellationToken)
+    public async Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var programs = Enum.GetValues<SpotProgram>();
+        var args = new
+        {
+            Programs = programs.Select(SpotJson.Name).ToArray(),
+            Befores = programs.Select(p => (now - SpotRetention.Of(p)).UtcDateTime).ToArray(),
+        };
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition("delete from dx_spots where spot_time < @Before", new { Before = before.UtcDateTime }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            "delete from dx_spots d using unnest(@Programs::text[], @Befores::timestamptz[]) as k(program, before) " +
+            "where d.program = k.program and d.spot_time < k.before", args, cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
     public Task<SpotPage> LatestAsync(SpotFilter filter, int limit, CancellationToken cancellationToken) =>

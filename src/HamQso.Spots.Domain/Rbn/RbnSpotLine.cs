@@ -52,6 +52,16 @@ public static partial class RbnSpotLine
         return call.EndsWith("-#", StringComparison.Ordinal) ? call[..^2] : call;
     }
 
+    /// <summary>A spotter that is a skimmer (RBN, or a cluster relaying it): its call ends with "-#".</summary>
+    public static bool IsSkimmer(string spotter)
+    {
+        ArgumentNullException.ThrowIfNull(spotter);
+        return spotter.Trim().EndsWith("-#", StringComparison.Ordinal);
+    }
+
+    /// <summary>A skimmer's call as a spotter, with its "-#" back: "DK8NE" is "DK8NE-#".</summary>
+    public static string SkimmerSpotter(string skimmer) => $"{skimmer}-#";
+
     // The app's pattern, with every field in a group.
     [GeneratedRegex(@"^DX de (?<skimmer>[A-Z0-9/]+(?:-\d+)?(?:-#)?):\s+(?<khz>\d+(?:\.\d+)?)\s+(?<call>[A-Z0-9/]+)\s+(?<mode>[A-Z0-9]+)\s+(?<snr>-?\d+)\s+dB\s+(?<speed>\d+)\s+(?<unit>WPM|BPS)\s+(?<kind>.+?)\s+(?<time>\d{4}Z)", RegexOptions.IgnoreCase)]
     private static partial Regex Spot();

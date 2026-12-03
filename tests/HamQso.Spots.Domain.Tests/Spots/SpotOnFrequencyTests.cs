@@ -118,6 +118,13 @@ public class SpotOnFrequencyTests
     }
 
     [Fact]
+    public void An_RBN_skimmer_spot_never_suggests_a_call_F88_stays_as_it_was()
+    {
+        Assert.Null(Picked(14025, Spot("JA1XYZ", khz: 14025, mode: "CW", program: SpotProgram.Rbn)));
+        Assert.Equal("OH2BH", Picked(14025, Spot("JA1XYZ", khz: 14025, mode: "CW", program: SpotProgram.Rbn), Spot("OH2BH", khz: 14025, mode: "CW", minutesAgo: 4)));
+    }
+
+    [Fact]
     public void QRT_written_in_the_comment_leaves_room_for_the_station_still_on_air()
     {
         var qrt = Spot("QRT", minutesAgo: 1, comment: "now QRT, 73");

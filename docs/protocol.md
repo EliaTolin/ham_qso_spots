@@ -28,13 +28,13 @@ Every spot, in REST answers and MQTT messages, is a JSON object with these field
 
 | Field | Type | Always | Meaning |
 |---|---|---|---|
-| `program` | string | yes | `dx`, `pota`, `sota` or `wwff` |
+| `program` | string | yes | `dx`, `pota`, `sota`, `wwff` or `rbn` (F183: a station heard calling CQ in CW or RTTY by at least two skimmers of the Reverse Beacon Network) |
 | `seq` | integer | yes | Order of the save on the server: grows at every new **or updated** spot, across all programs (see [seq](#seq)) |
-| `spot_key` | string | yes | Identity of the spot within its program. DX: `CALL_kHz_yyyyMMddHHmm` (`SQ8V_3573.0_202610271853`); xOTA: the activation on its band, `CALL_REFERENCE_BAND` (`K4RCY_US-2907_20m`): one row per activation and band, updated by every new spot of it |
+| `spot_key` | string | yes | Identity of the spot within its program. DX: `CALL_kHz_yyyyMMddHHmm` (`SQ8V_3573.0_202610271853`); RBN: the station on its whole kHz and the second it was first heard, `CALL_kHz_yyyyMMddHHmmss` (`JA1XYZ_14025_20261203143200`), the same for as long as skimmers keep hearing it (a silence of more than 10 minutes starts a new one); xOTA: the activation on its band, `CALL_REFERENCE_BAND` (`K4RCY_US-2907_20m`): one row per activation and band, updated by every new spot of it |
 | `callsign` | string | yes | The station spotted, uppercase |
 | `frequency_khz` | number | yes | Frequency in kHz (`14025`, `21074.5`) |
 | `spot_time` | string | yes | ISO 8601 UTC time of the spot (`2026-10-27T18:53:00+00:00`) |
-| `feeds` | string[] | yes | The sources that delivered it: telnet node names (`DXFun`, `IZ8MBW-6`…), `HamQTH`, `DXSummit`, `POTA`, `SOTA`, `WWFF` |
+| `feeds` | string[] | yes | The sources that delivered it: telnet node names (`DXFun`, `IZ8MBW-6`…), `HamQTH`, `DXSummit`, `POTA`, `SOTA`, `WWFF`, `RBN` |
 | `spotters` | string[] | yes (may be empty) | Who spotted it; an RBN skimmer ends with `-#` (`GM0UDL-#`) |
 | `mode` | string | yes | `CW`, `FT8`, `USB`… or `""` when unknown |
 | `band` | string | no | `160m` … `23cm`; missing outside the amateur bands |
@@ -59,6 +59,10 @@ Every spot, in REST answers and MQTT messages, is a JSON object with these field
 | `operator_region` | string | no | F155: state, province, prefecture… in the register's form (`PA`, `茨城県`); same rule as `operator_city`. For a US station it is the two-letter state |
 | `operator_locator` | string | no | F155: a Maidenhead locator the register gives (4 or 6 characters, never an estimate); same rule as `operator_city` |
 | `hamqso` | bool | no | F172: `true` when the station uses HamQSO (its base callsign is the base callsign of a signed-in account; `IU4FAB/P` and `EA/IU4FAB` are `IU4FAB`); missing otherwise. The list is read from Supabase (`hamqso_member_bases`) every 10 minutes; right after a restart, before the first read, a spot keeps the value it had in the archive |
+| `skimmers` | object[] | no | F183, RBN only: the skimmers that heard the station in this episode, best SNR first: `call` (without `-#`), `snr_db` (the best it heard), `continent` (of the skimmer, from its call). `spotters` has the same calls with `-#`, in the same order |
+| `speed`, `speed_unit` | integer, string | no | F183, RBN only: the speed the last skimmer decoded: `WPM` for CW, `BPS` for RTTY |
+
+An RBN spot (shared fixture `spot_rbn_v1.json`, identical in the app's tests): every 30 s the server sends again the RBN spots that changed (a new skimmer, a better SNR), with a new `seq` and the same `spot_key`; a station heard by one skimmer only is never sent. RBN spots are kept 24 hours, the others 7 days.
 
 A DX spot (several sources merged into one):
 
@@ -138,7 +142,7 @@ Authorization: Bearer <access_token>
 
 | Parameter | Required | Values |
 |---|---|---|
-| `program` | yes | `dx`, `pota`, `sota`, `wwff` |
+| `program` | yes | `dx`, `pota`, `sota`, `wwff`, `rbn` |
 | `band` | no | A band (`160m`, `80m`, `60m`, `40m`, `30m`, `20m`, `17m`, `15m`, `12m`, `10m`, `6m`, `4m`, `2m`, `70cm`, `23cm`) or `other` (no band). Repeat it or separate with commas. None = all |
 | `mode` | no | `cw`, `phone`, `digital` or `other` (unknown). Repeat it or separate with commas. None = all |
 | `limit` | no | A whole number; default and maximum 200 (above 200 counts as 200, 0 as 1); a negative or non-numeric value is a `400` |
@@ -162,7 +166,7 @@ A starting list (`?program=dx&limit=2`) gives `{"seq": 7941, "full": true, "spot
 
 ## REST: `GET /v1/spots/on-frequency` (who is on this frequency)
 
-F88. The station a frequency written in the log, or the one of the radio, suggests: one spot or none, from every program. Same authentication as `/v1/spots`, anonymous users included.
+F88. The station a frequency written in the log, or the one of the radio, suggests: one spot or none, from every program but `rbn` (F183: a skimmer never suggests a call). Same authentication as `/v1/spots`, anonymous users included.
 
 ```
 GET https://spot.hamqso.app/v1/spots/on-frequency?khz=14285.0
@@ -216,6 +220,7 @@ Topics:
 |---|---|
 | `spots/dx/<band>/<mode>` | DX spots of that band and mode. `<band>`: the bands above or `other`; `<mode>`: `cw`, `phone`, `digital`, `other` |
 | `spots/pota`, `spots/sota`, `spots/wwff` | Activity spots of that program, all bands |
+| `spots/rbn/<band>/<mode>` | F183: RBN spots, as `spots/dx/…` (`<mode>`: `cw` or `digital` for RTTY) |
 
 Wildcards work: `spots/dx/#` (all DX), `spots/dx/20m/#` (20m, any mode), `spots/dx/+/cw` (CW, any band). Only `spots/…` can be read; nothing can be published by clients.
 

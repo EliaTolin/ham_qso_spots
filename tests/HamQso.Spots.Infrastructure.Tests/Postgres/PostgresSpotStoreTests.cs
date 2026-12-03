@@ -45,6 +45,36 @@ public sealed class PostgresSpotStoreTests : IAsyncLifetime
         SpotterLocator = "IN80",
     });
 
+    private static Spot Rbn(string call) => SpotEnrichment.Enrich(new Spot
+    {
+        Program = SpotProgram.Rbn,
+        SpotKey = $"{call}_14025_20261027115800",
+        Callsign = call,
+        FrequencyKhz = 14025.1,
+        SpotTime = Now,
+        Feeds = ["RBN"],
+        Spotters = ["W3LPL-#", "DK8NE-#"],
+        Mode = "CW",
+        ModeSource = Domain.Radio.ModeSource.Reported,
+        Skimmers = [new("W3LPL", 24, "NA"), new("DK8NE", 12, "EU")],
+        Speed = 26,
+        SpeedUnit = "WPM",
+    });
+
+    [Fact]
+    public async Task F183_an_RBN_spot_comes_back_with_its_skimmers_and_speed_and_a_new_skimmer_is_saved_again()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var first = (await store.SaveAsync([Rbn("JA1XYZ")], ct)).Single();
+        var loaded = (await store.LoadSinceAsync(Now.AddHours(-1), ct)).Single();
+        Assert.Equal(first.Skimmers, loaded.Skimmers);
+        Assert.Equal((26, "WPM"), (loaded.Speed, loaded.SpeedUnit));
+
+        var better = Rbn("JA1XYZ") with { Skimmers = [new("W3LPL", 30, "NA"), new("DK8NE", 12, "EU")] };
+        Assert.True(Assert.Single(await store.SaveAsync([better], ct)).Seq > first.Seq);
+        Assert.Equal(30, (await store.LoadSinceAsync(Now.AddHours(-1), ct)).Single().Skimmers![0].SnrDb);
+    }
+
     [Fact]
     public async Task A_saved_spot_comes_back_the_same()
     {
@@ -139,15 +169,17 @@ public sealed class PostgresSpotStoreTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Spots_older_than_7_days_are_deleted()
+    public async Task Spots_older_than_7_days_and_RBN_spots_older_than_24_hours_are_deleted()
     {
-        await store.SaveAsync([Dx("OLD1", minutesAgo: 8 * 24 * 60), Dx("OLD2", minutesAgo: 7 * 24 * 60 + 1), Dx("NEW", minutesAgo: 6 * 24 * 60)], TestContext.Current.CancellationToken);
+        var rbnOld = Rbn("RBNOLD") with { SpotTime = Now.AddHours(-25) };
+        var rbnNew = Rbn("RBNNEW") with { SpotTime = Now.AddHours(-23) };
+        await store.SaveAsync([Dx("OLD1", minutesAgo: 8 * 24 * 60), Dx("OLD2", minutesAgo: 7 * 24 * 60 + 1), Dx("NEW", minutesAgo: 6 * 24 * 60), rbnOld, rbnNew], TestContext.Current.CancellationToken);
 
-        var deleted = await store.DeleteOlderThanAsync(Now.AddDays(-7), TestContext.Current.CancellationToken);
+        var deleted = await store.DeleteExpiredAsync(Now, TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, deleted);
+        Assert.Equal(3, deleted);
         var left = await store.LoadSinceAsync(DateTimeOffset.MinValue, TestContext.Current.CancellationToken);
-        Assert.Equal(["NEW"], left.Select(s => s.Callsign));
+        Assert.Equal(["NEW", "RBNNEW"], left.Select(s => s.Callsign));
     }
 
     [Fact]

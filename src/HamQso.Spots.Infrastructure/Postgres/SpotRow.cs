@@ -1,4 +1,6 @@
+using System.Text.Json;
 using HamQso.Spots.Domain.Radio;
+using HamQso.Spots.Domain.Rbn;
 using HamQso.Spots.Domain.Spots;
 
 namespace HamQso.Spots.Infrastructure.Postgres;
@@ -72,6 +74,13 @@ internal sealed record SpotRow
 
     public bool? Hamqso { get; init; }
 
+    /// <summary>F183: the skimmers of an RBN spot, as JSON (jsonb column).</summary>
+    public string? Skimmers { get; init; }
+
+    public int? Speed { get; init; }
+
+    public string? SpeedUnit { get; init; }
+
     public static SpotRow From(Spot s) => new()
     {
         Program = SpotJson.Name(s.Program),
@@ -106,6 +115,9 @@ internal sealed record SpotRow
         OperatorRegion = s.OperatorRegion,
         OperatorLocator = s.OperatorLocator,
         Hamqso = s.Hamqso,
+        Skimmers = s.Skimmers is null ? null : JsonSerializer.Serialize(s.Skimmers, SpotJson.Options),
+        Speed = s.Speed,
+        SpeedUnit = s.SpeedUnit,
     };
 
     public Spot ToSpot() => new()
@@ -144,5 +156,8 @@ internal sealed record SpotRow
         OperatorLocator = OperatorLocator,
         // F172: read back for the wire and the history, where only true is said.
         Hamqso = Hamqso == true ? true : null,
+        Skimmers = Skimmers is null ? null : JsonSerializer.Deserialize<SkimmerHeard[]>(Skimmers, SpotJson.Options),
+        Speed = Speed,
+        SpeedUnit = SpeedUnit,
     };
 }

@@ -100,4 +100,15 @@ public sealed class HostEndpointsTests : IDisposable
 
         Assert.Equal(["DXFun", "IZ8MBW-6", "HamQTH", "DXSummit", "POTA", "SOTA"], names);
     }
+
+    [Fact]
+    public void F183_in_production_the_RBN_skimmers_are_one_more_source_and_never_in_a_local_run()
+    {
+        using var production = new TestHost { Environment = "Production" };
+
+        var names = production.Services.GetRequiredService<IEnumerable<ISpotSource>>().Select(s => s.Name).ToArray();
+
+        Assert.Equal("RBN", names[^1]);
+        Assert.DoesNotContain("RBN", host.Services.GetRequiredService<IEnumerable<ISpotSource>>().Select(s => s.Name));
+    }
 }

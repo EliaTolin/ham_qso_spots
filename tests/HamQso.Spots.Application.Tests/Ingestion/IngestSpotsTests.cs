@@ -51,6 +51,20 @@ public sealed class IngestSpotsTests : IDisposable
         Qrt = qrt,
     };
 
+    private static Spot Rbn(int seconds, params string[] skimmers) => new()
+    {
+        Program = SpotProgram.Rbn,
+        SpotKey = "JA1XYZ_14025_20261027115900",
+        Callsign = "JA1XYZ",
+        FrequencyKhz = 14025,
+        SpotTime = Now.AddSeconds(seconds),
+        Feeds = ["RBN"],
+        Spotters = skimmers.Select(Domain.Rbn.RbnSpotLine.SkimmerSpotter).ToArray(),
+        Skimmers = skimmers.Select(k => new Domain.Rbn.SkimmerHeard(k, 20, null)).ToArray(),
+        Mode = "CW",
+        ModeSource = Domain.Radio.ModeSource.Reported,
+    };
+
     private Task Receive(params Spot[] spots) => ingest.HandleAsync(new SpotBatch(spots[0].Feeds[0], spots), CancellationToken.None);
 
     [Fact]
@@ -197,6 +211,26 @@ public sealed class IngestSpotsTests : IDisposable
     }
 
     [Fact]
+    public async Task F183_a_skimmer_joining_a_spot_is_never_a_respot_Supabase_would_drop_it_anyway()
+    {
+        await Receive(Dx("IU4VRB", 14025, "DXFun", minutesAgo: 1, spotter: "IK2ABC"));
+        await Receive(Dx("IU4VRB", 14025, "DXSummit", "CW 12 dB 25 WPM CQ", spotter: "EA4RCH-#"));
+
+        Assert.Equal([("IK2ABC", false)], alerts.Notified.Select(a => (a.Spot.Spotters.Single(), a.Respot)));
+    }
+
+    [Fact]
+    public async Task F183_an_RBN_episode_alerts_once_when_it_starts_and_not_again_as_skimmers_join()
+    {
+        await Receive(Rbn(seconds: -60, "DK8NE", "W3LPL"));
+        await Receive(Rbn(seconds: 0, "DK8NE", "W3LPL", "JA1KIX"));
+
+        var alert = Assert.Single(alerts.Notified);
+        Assert.Equal((SpotProgram.Rbn, "JA1XYZ", false), (alert.Spot.Program, alert.Spot.Callsign, alert.Respot));
+        Assert.Equal(2, store.Saved.Count(s => s.Program == SpotProgram.Rbn));
+    }
+
+    [Fact]
     public async Task F101_a_POTA_hunter_respots_an_activation_already_seen_it_is_sent_as_a_respot()
     {
         await Receive(Pota("1001", spotter: "K8RLE", minutesAgo: 10, comment: "CQ POTA"));
@@ -280,7 +314,7 @@ public sealed class IngestSpotsTests : IDisposable
         public Task<IReadOnlyList<Spot>> LoadSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Spot>>(Archive.Where(s => s.SpotTime >= since).ToArray());
 
-        public Task<int> DeleteOlderThanAsync(DateTimeOffset before, CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(0);
     }
 
     internal sealed class FakePublisher : ISpotPublisher

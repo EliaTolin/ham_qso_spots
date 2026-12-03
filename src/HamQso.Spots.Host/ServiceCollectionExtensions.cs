@@ -105,7 +105,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<RecordSkimmerActivity>();
         services.AddSingleton<GetListeningSkimmers>();
         services.AddSingleton<RbnSkimmersLimiter>();
-        if (configuration.GetValue($"{RbnOptions.Section}:{nameof(RbnOptions.AlwaysOn)}", true)) services.AddHostedService<RbnWorker>();
+        var rbnAlwaysOn = configuration.GetValue($"{RbnOptions.Section}:{nameof(RbnOptions.AlwaysOn)}", true);
+        if (rbnAlwaysOn) services.AddHostedService<RbnWorker>();
 
         services.AddSingleton(sp =>
         {
@@ -121,11 +122,13 @@ public static class ServiceCollectionExtensions
         {
             var feeds = configuration.GetSection(FeedOptions.Section).Get<Dictionary<string, FeedOptions>>() ?? [];
             var http = sp.GetRequiredService<IHttpClientFactory>();
-            return SpotSourceFactory.Create(
+            var cluster = SpotSourceFactory.Create(
                 sp.GetRequiredService<IOptions<TelnetOptions>>().Value,
                 feeds,
                 http.CreateClient,
                 sp.GetRequiredService<TimeProvider>());
+            // F183: the RBN skimmers among the sources, on the connection F71 keeps open (not in a local run).
+            return rbnAlwaysOn ? [.. cluster, new RbnClusterSource(sp.GetRequiredService<IRbnFeed>())] : cluster;
         });
 
         // F53.3: the world reference catalog for the apps, rebuilt once a week

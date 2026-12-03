@@ -2,11 +2,9 @@ using HamQso.Spots.Application.Ports;
 
 namespace HamQso.Spots.Host;
 
-/// <summary>Keeps the archive to the 7-day window and the RBN activity to 48 hours (F71): deletes older rows every hour.</summary>
+/// <summary>Keeps the archive to its window (<see cref="Domain.Spots.SpotRetention"/>: 7 days, RBN spots 24 hours) and the RBN activity to 48 hours (F71): deletes older rows every hour.</summary>
 public sealed partial class RetentionWorker(ISpotStore store, IRbnActivityStore rbnActivity, TimeProvider time, ILogger<RetentionWorker> logger) : BackgroundService
 {
-    public static readonly TimeSpan Window = TimeSpan.FromDays(7);
-
     private static readonly TimeSpan Every = TimeSpan.FromHours(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -15,7 +13,7 @@ public sealed partial class RetentionWorker(ISpotStore store, IRbnActivityStore 
         {
             try
             {
-                var deleted = await store.DeleteOlderThanAsync(time.GetUtcNow() - Window, stoppingToken);
+                var deleted = await store.DeleteExpiredAsync(time.GetUtcNow(), stoppingToken);
                 LogDeleted(logger, deleted);
                 var minutes = await rbnActivity.DeleteOlderThanAsync(time.GetUtcNow() - Domain.Rbn.SkimmerActivity.History, stoppingToken);
                 LogRbnDeleted(logger, minutes);
@@ -28,7 +26,7 @@ public sealed partial class RetentionWorker(ISpotStore store, IRbnActivityStore 
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Retention: {Deleted} spots older than 7 days deleted")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Retention: {Deleted} expired spots deleted")]
     private static partial void LogDeleted(ILogger logger, int deleted);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Retention: {Rows} RBN activity rows older than 48 hours deleted")]

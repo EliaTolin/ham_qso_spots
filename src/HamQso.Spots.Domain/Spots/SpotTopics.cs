@@ -1,8 +1,8 @@
 namespace HamQso.Spots.Domain.Spots;
 
 /// <summary>
-/// MQTT topics: spots/dx/&lt;band&gt;/&lt;mode&gt; for the DX cluster, spots/&lt;program&gt;
-/// for xOTA. Every message carries the news of its topic (not retained).
+/// MQTT topics: spots/dx/&lt;band&gt;/&lt;mode&gt; for the DX cluster, spots/rbn/&lt;band&gt;/&lt;mode&gt;
+/// for the RBN skimmers (F183), spots/&lt;program&gt; for xOTA. Every message carries the news of its topic (not retained).
 /// </summary>
 public static class SpotTopics
 {
@@ -11,8 +11,8 @@ public static class SpotTopics
     /// <summary>Band or mode not known.</summary>
     public const string Other = "other";
 
-    public static string Of(Spot spot) => spot.Program == SpotProgram.Dx
-        ? $"{Root}/dx/{spot.Band ?? Other}/{ModeOf(spot)}"
+    public static string Of(Spot spot) => spot.Program is SpotProgram.Dx or SpotProgram.Rbn
+        ? $"{OfProgram(spot.Program)}/{spot.Band ?? Other}/{ModeOf(spot)}"
         : OfProgram(spot.Program);
 
     public static string OfProgram(SpotProgram program) => $"{Root}/{program.ToString().ToLowerInvariant()}";

@@ -15,10 +15,11 @@ public static class DuplicateRule
     /// <summary>
     /// How long a spot is remembered to recognise its duplicates: DX twice the
     /// window; xOTA 6 hours, an activation's length and as long as Supabase keeps
-    /// the alerted keys (processed_spots), so a respot never alerts again.
+    /// the alerted keys (processed_spots), so a respot never alerts again. RBN (F183)
+    /// like DX: an episode ends after <see cref="Window"/> of silence.
     /// </summary>
     public static TimeSpan MemoryOf(SpotProgram program) =>
-        program == SpotProgram.Dx ? 2 * Window : TimeSpan.FromHours(6);
+        program is SpotProgram.Dx or SpotProgram.Rbn ? 2 * Window : TimeSpan.FromHours(6);
 
     /// <summary>The longest memory of all programs: what the dedup reloads at startup.</summary>
     public static readonly TimeSpan LongestMemory = TimeSpan.FromHours(6);
@@ -41,9 +42,14 @@ public static class DuplicateRule
     /// <summary>
     /// DX: the first spot with the feeds and spotters of the next one added; a
     /// mode reported by the next one wins over a band plan guess. xOTA: the newer.
+    /// RBN (F183): every spot is the whole episode so far, so the later snapshot wins.
     /// </summary>
     public static Spot Merge(Spot first, Spot next)
     {
+        if (first.Program == SpotProgram.Rbn)
+        {
+            return next.SpotTime >= first.SpotTime ? next : first;
+        }
         if (first.Program != SpotProgram.Dx)
         {
             // xOTA: the newer spot of the activation wins; feeds are kept together.

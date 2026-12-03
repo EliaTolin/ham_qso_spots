@@ -62,4 +62,26 @@ public class InMemorySpotDeduplicatorTests
         Assert.Equal(DedupOutcome.Merged, result.Outcome);
         Assert.Equal(["DL1XX"], result.NewSpotters);
     }
+
+    private static Spot Rbn(int seconds, int snr) => new()
+    {
+        Program = SpotProgram.Rbn,
+        SpotKey = "JA1XYZ_14025_20261027120000",
+        Callsign = "JA1XYZ",
+        FrequencyKhz = 14025,
+        SpotTime = Now.AddSeconds(seconds),
+        Feeds = ["RBN"],
+        Spotters = ["DK8NE-#", "W3LPL-#"],
+        Skimmers = [new("DK8NE", snr, "EU"), new("W3LPL", 10, "NA")],
+    };
+
+    [Fact]
+    public void F183_an_RBN_snapshot_with_the_same_skimmers_is_unchanged_and_a_better_SNR_is_news()
+    {
+        var dedup = new InMemorySpotDeduplicator(new FakeTimeProvider(Now));
+        dedup.Accept(Rbn(0, snr: 12));
+
+        Assert.Equal(DedupOutcome.Unchanged, dedup.Accept(Rbn(0, snr: 12)).Outcome);
+        Assert.Equal(DedupOutcome.Merged, dedup.Accept(Rbn(0, snr: 24)).Outcome);
+    }
 }

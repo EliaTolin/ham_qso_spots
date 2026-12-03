@@ -41,9 +41,10 @@ public sealed class InMemorySpotDeduplicator(TimeProvider time) : ISpotDeduplica
     }
 
     private static bool SameContent(Spot a, Spot b) =>
-        a == b with { Feeds = a.Feeds, Spotters = a.Spotters }
+        a == b with { Feeds = a.Feeds, Spotters = a.Spotters, Skimmers = a.Skimmers }
         && a.Feeds.SequenceEqual(b.Feeds)
-        && a.Spotters.SequenceEqual(b.Spotters);
+        && a.Spotters.SequenceEqual(b.Spotters)
+        && (a.Skimmers ?? []).SequenceEqual(b.Skimmers ?? []);
 
     private void Sweep()
     {

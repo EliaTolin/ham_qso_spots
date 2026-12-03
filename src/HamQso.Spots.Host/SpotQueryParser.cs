@@ -17,6 +17,7 @@ public static class SpotQueryParser
         ["pota"] = SpotProgram.Pota,
         ["sota"] = SpotProgram.Sota,
         ["wwff"] = SpotProgram.Wwff,
+        ["rbn"] = SpotProgram.Rbn,
     };
 
     private static readonly HashSet<string> BandValues = [.. Bands.Labels, SpotTopics.Other];
@@ -30,7 +31,7 @@ public static class SpotQueryParser
         error = null;
         if (!Programs.TryGetValue(query("program").ToString(), out var program))
         {
-            error = "program must be dx, pota, sota or wwff";
+            error = "program must be dx, pota, sota, wwff or rbn";
             return null;
         }
         var bands = Values(query("band"));

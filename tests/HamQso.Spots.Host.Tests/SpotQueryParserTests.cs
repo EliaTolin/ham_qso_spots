@@ -35,9 +35,18 @@ public class SpotQueryParserTests
         Assert.Equal((SpotProgram.Pota, 0, 0, (int?)null, (long?)null), (q.Filter.Program, q.Filter.Bands.Count, q.Filter.Modes.Count, q.Limit, q.SinceSeq));
     }
 
+    [Fact]
+    public void F183_the_RBN_skimmers_are_one_more_program()
+    {
+        var q = Parse("?program=rbn&band=20m&mode=cw", out var error)!;
+
+        Assert.Null(error);
+        Assert.Equal(SpotProgram.Rbn, q.Filter.Program);
+    }
+
     [Theory]
     [InlineData("", "program")]
-    [InlineData("?program=rbn", "program")]
+    [InlineData("?program=RBN", "program")]
     [InlineData("?program=dx&band=11m", "band")]
     [InlineData("?program=dx&mode=ssb", "mode")]
     [InlineData("?program=dx&limit=-1", "limit")]

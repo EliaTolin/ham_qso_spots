@@ -65,10 +65,11 @@ One batch at a time, whatever the source:
    - DX: same callsign, same kHz rounded, at most 10 minutes apart → one spot. Feeds and spotters are joined; a mode reported by a source wins over a band plan guess.
    - xOTA: the same activation on the same band, at any distance in time: the key is `CALL_REFERENCE_BAND` (set by the enrichment). The newer spot wins (frequency, mode, time, comment); an older one changes nothing. Another band is another spot. Before this rule every respot had a new POTA id: the 200 latest POTA spots were 66 activations of the last 7 minutes.
    - Outcome: new, merged (something added or newer), or unchanged (dropped).
-   - Memory forgets DX spots after 20 minutes and xOTA spots after 6 hours (as long as Supabase keeps alerted keys in `processed_spots`, so a respot of the same activation never triggers the normal alerts again, only the F101 respot rows, and the same activation the next day does). At startup the last 6 hours are reloaded from the archive, so a restart neither republishes nor re-alerts.
+   - RBN (F183): one spot per RBN episode (`RbnAggregate`, below); a newer snapshot replaces the stored one. Not a respot: its new skimmers are not people.
+   - Memory forgets DX and RBN spots after 20 minutes and xOTA spots after 6 hours (as long as Supabase keeps alerted keys in `processed_spots`, so a respot of the same activation never triggers the normal alerts again, only the F101 respot rows, and the same activation the next day does). At startup the last 6 hours are reloaded from the archive, so a restart neither republishes nor re-alerts.
 3. **Save** new and merged spots in Postgres; every save gets the next `seq` (sequence `dx_spots_seq_counter`), also on update. The save only happens for a newer spot, or the same moment with something changed: an identical or older one (SOTA resends its last 50 spots, POTA the latest of every activation) changes nothing and gets no seq, so it is not published again.
 4. **Publish** the saved spots on their topics (`spots/dx/<band>/<mode>`, `spots/<program>`), only after the save: a spot without seq is never published.
-5. **Alert** (`AlertableSpots`): new spots at most 15 minutes old (a telnet backlog after a reconnection never alerts) and not QRT go to Supabase with `respot: false`. With them, in the same call, the **respots** (F101 "Quando ti spottano"): a merged duplicate that brought a spotter the spot did not have (DX: added to the union; xOTA: the newer spot with another spotter) sends one row per new spotter, with `respot: true`, the same `spot_key` as the stored spot, `spotter` = the new one (skimmers `-#` too, as received: Supabase drops them), `spot_time` and `comment` of the incoming spot. Same filters: not QRT, at most 15 minutes old. The same spotter again sends nothing.
+5. **Alert** (`AlertableSpots`): new spots at most 15 minutes old (a telnet backlog after a reconnection never alerts) and not QRT go to Supabase with `respot: false`. With them, in the same call, the **respots** (F101 "Quando ti spottano"): a merged duplicate that brought a spotter the spot did not have (DX: added to the union; xOTA: the newer spot with another spotter) sends one row per new spotter, with `respot: true`, the same `spot_key` as the stored spot, `spotter` = the new one (F183: never for a skimmer `-#`, from any source: a skimmer is not a person), `spot_time` and `comment` of the incoming spot. Same filters: not QRT, at most 15 minutes old. The same spotter again sends nothing.
 
 Steps 3-4 and step 5 run side by side: neither a slow archive nor a silent broker holds the alerts back (bug B21).
 
@@ -80,7 +81,7 @@ The DX cluster has no mode field. The mode is, in this order: the one decoded by
 
 ## Archive
 
-Table `dx_spots`, primary key `(program, spot_key)`, with `seq` (from a sequence, so unique and growing; indexed, without a unique constraint), indexes on `seq`, `spot_time`, `(program, spot_time desc)`, `(callsign, spot_time desc)`. The schema (`Postgres/Schema.sql`) is applied at every startup and is idempotent; it upgraded the first production table (without `seq`) in place, and removed the xOTA rows keyed by the program's own id when the activation key came. A worker deletes rows older than 7 days every hour. No backup on purpose: 7 days of spots refill on their own.
+Table `dx_spots`, primary key `(program, spot_key)` (F183: `skimmers jsonb`, `speed`, `speed_unit` for RBN spots), with `seq` (from a sequence, so unique and growing; indexed, without a unique constraint), indexes on `seq`, `spot_time`, `(program, spot_time desc)`, `(callsign, spot_time desc)`. The schema (`Postgres/Schema.sql`) is applied at every startup and is idempotent; it upgraded the first production table (without `seq`) in place, and removed the xOTA rows keyed by the program's own id when the activation key came. A worker deletes rows older than 7 days every hour, RBN spots older than 24 hours (`SpotRetention`, F183). No backup on purpose: 7 days of spots refill on their own.
 
 Saves come one batch at a time, so a reader never sees a seq whose earlier seqs are not committed yet; the REST lists read the current seq and the rows in one repeatable-read transaction.
 
@@ -119,6 +120,10 @@ The login is the callsign of the user's profile, and nobody checks that the call
 - one session per account and one account per login at a time.
 
 There is **no limit per callsign** on purpose: since callsigns are not verified, a limit per callsign would let anyone use up a real station's budget by writing its callsign in their profile (griefing). A per-callsign rule can come back only together with callsign verification.
+
+## RBN spots in the cluster (F183)
+
+`RbnClusterSource` is one more source (`RBN` in `/health`), only where the RBN feed is always open (production, `Rbn:AlwaysOn`): it reads the shared RBN telnet feed and gives the lines to `RbnAggregate` (`Domain/Rbn`). Only `CQ` lines in CW or RTTY on an amateur band count (no FT8: the digital skimmers would flood the list). A station on the same whole kHz is one **episode** while skimmers keep hearing it; a silence of more than 10 minutes ends it. An episode becomes a spot (program `rbn`) when **at least 2 skimmers** heard it; every 30 s the episodes that changed are sent again as a batch (same `spot_key`, the skimmers with their best SNR and continent, the last speed), through the same ingestion as every other source. So an RBN spot alerts once, when the second skimmer hears it; later snapshots only update it. `SpotOnFrequency` (F88) ignores RBN spots. Topic `spots/rbn/<band>/<mode>`; kept 24 hours.
 
 ## The RBN for the coverage test
 

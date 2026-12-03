@@ -1,0 +1,54 @@
+{
+  "seq": 9101,
+  "full": false,
+  "spots": [
+    {
+      "program": "rbn",
+      "seq": 9101,
+      "spot_key": "JA1XYZ_14025_20261203143200",
+      "callsign": "JA1XYZ",
+      "frequency_khz": 14025.1,
+      "spot_time": "2026-12-03T14:32:20+00:00",
+      "feeds": ["RBN"],
+      "spotters": ["W3LPL-#", "DK8NE-#"],
+      "band": "20m",
+      "mode": "CW",
+      "mode_source": "reported",
+      "mode_category": "cw",
+      "dxcc": 339,
+      "continent": "AS",
+      "spot_count": 1,
+      "qrt": false,
+      "skimmers": [
+        { "call": "W3LPL", "snr_db": 24, "continent": "NA" },
+        { "call": "DK8NE", "snr_db": 12, "continent": "EU" }
+      ],
+      "speed": 26,
+      "speed_unit": "WPM"
+    },
+    {
+      "program": "rbn",
+      "seq": 9100,
+      "spot_key": "ZS6ABC_14083_20261203143000",
+      "callsign": "ZS6ABC",
+      "frequency_khz": 14083,
+      "spot_time": "2026-12-03T14:30:00+00:00",
+      "feeds": ["RBN"],
+      "spotters": ["DK8NE-#", "JA1KIX-#"],
+      "band": "20m",
+      "mode": "RTTY",
+      "mode_source": "reported",
+      "mode_category": "digital",
+      "dxcc": 462,
+      "continent": "AF",
+      "spot_count": 1,
+      "qrt": false,
+      "skimmers": [
+        { "call": "DK8NE", "snr_db": 9, "continent": "EU" },
+        { "call": "JA1KIX", "snr_db": 6, "continent": "AS" }
+      ],
+      "speed": 45,
+      "speed_unit": "BPS"
+    }
+  ]
+}

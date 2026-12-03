@@ -63,3 +63,9 @@ alter table dx_spots add column if not exists operator_locator text;
 
 -- F172 (02/12/2026): the station uses HamQSO (its base callsign is an account's); null otherwise.
 alter table dx_spots add column if not exists hamqso boolean;
+
+-- F183 (03/12/2026): RBN skimmer spots (program 'rbn'): who heard the station
+-- ([{"call","snr_db","continent"}]) and its speed (WPM in CW, BPS in RTTY).
+alter table dx_spots add column if not exists skimmers jsonb;
+alter table dx_spots add column if not exists speed integer;
+alter table dx_spots add column if not exists speed_unit text;

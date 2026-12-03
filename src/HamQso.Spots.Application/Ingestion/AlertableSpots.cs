@@ -1,4 +1,5 @@
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Domain.Rbn;
 using HamQso.Spots.Domain.Spots;
 
 namespace HamQso.Spots.Application.Ingestion;
@@ -6,7 +7,8 @@ namespace HamQso.Spots.Application.Ingestion;
 /// <summary>
 /// Which of the spots just accepted go to the alerts: every new spot, and a
 /// respot for every new spotter of a merged duplicate (F101: one push per person
-/// who spots you; Supabase decides who gets it and drops the skimmers).
+/// who spots you; Supabase decides who gets it). A skimmer (RBN, "-#") is not a
+/// person: joining a spot it brings no respot (F183), from any source.
 /// </summary>
 public static class AlertableSpots
 {
@@ -20,7 +22,7 @@ public static class AlertableSpots
     private static IEnumerable<AlertSpot> Rows(Spot incoming, DedupResult result) => result.Outcome switch
     {
         DedupOutcome.New => [new AlertSpot(result.Spot, Respot: false)],
-        DedupOutcome.Merged => result.NewSpotters.Select(spotter => new AlertSpot(Respot(result.Spot, incoming, spotter), Respot: true)),
+        DedupOutcome.Merged => result.NewSpotters.Where(s => !RbnSpotLine.IsSkimmer(s)).Select(spotter => new AlertSpot(Respot(result.Spot, incoming, spotter), Respot: true)),
         _ => [],
     };
 

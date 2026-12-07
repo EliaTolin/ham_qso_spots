@@ -51,7 +51,7 @@ public sealed class CorsTests : IDisposable
 
         Assert.Equal("", Header(evil, "Access-Control-Allow-Origin"));
         // The browser refuses what is not listed (another header, PATCH).
-        Assert.Equal(["Authorization", "Content-Type", "X-HamQSO-Auth", "If-None-Match"], Header(ok, "Access-Control-Allow-Headers").Split(','));
+        Assert.Equal(["Authorization", "Content-Type", "X-HamQSO-Auth", "If-None-Match", "X-HamQSO-User-Agent"], Header(ok, "Access-Control-Allow-Headers").Split(','));
         Assert.Equal(["GET", "POST", "PUT", "DELETE", "OPTIONS"], Header(ok, "Access-Control-Allow-Methods").Split(','));
     }
 

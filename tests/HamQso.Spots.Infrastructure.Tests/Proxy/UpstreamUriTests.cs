@@ -43,10 +43,10 @@ public class UpstreamUriTests
         Assert.Equal(same, UpstreamUri.IsSameOrigin(new Uri(target), Qrz));
 
     [Fact]
-    public void The_production_allowlist_is_the_eight_services_of_the_app()
+    public void The_production_allowlist_is_the_nine_services_of_the_app()
     {
         Assert.Equal(
-            ["country-files", "eqsl", "hamqsl", "hrdlog", "qrz-logbook", "sota-sso", "sotadata", "sotawatch"],
+            ["clublog", "country-files", "eqsl", "hamqsl", "hrdlog", "qrz-logbook", "sota-sso", "sotadata", "sotawatch"],
             ProxyAllowlist.Production.Keys.Order(StringComparer.Ordinal));
         Assert.All(ProxyAllowlist.Production.Keys, k => Assert.Equal("https", ProxyAllowlist.Production.BaseOf(k)!.Scheme));
         Assert.Null(ProxyAllowlist.Production.BaseOf("anything-else"));

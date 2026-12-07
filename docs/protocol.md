@@ -352,10 +352,11 @@ goes to `POST https://logbook.qrz.com/api` with the same body.
 | `sotadata` | `https://www.sotadata.org.uk` |
 | `hamqsl` | `https://www.hamqsl.com` |
 | `country-files` | `https://www.country-files.com` |
+| `clublog` | `https://clublog.org` |
 
 - **URL**: `GET|POST|PUT|DELETE /v1/proxy/{service}/{path}?{query}` → `{base}/{path}?{query}`. The path is escaped segment by segment and always stays on the service's host; `.` and `..` segments are refused. The query goes as the client encoded it.
 - **Who**: HamQSO users, anonymous ones included (the app's integrations do not need an account). The Supabase token goes in **`X-HamQSO-Auth: Bearer <token>`**, never in `Authorization`, which belongs to the service. Tokens of the reader projects (HamQRG) are refused.
-- **What goes to the service**: method, path, query, body, and only the headers `Content-Type`, `Accept`, `Authorization`, `User-Agent`. No cookies, no other header.
+- **What goes to the service**: method, path, query, body, and only the headers `Content-Type`, `Accept`, `Authorization`, `User-Agent`. No cookies, no other header. `X-HamQSO-User-Agent` (the browser cannot set `User-Agent`) goes out as `User-Agent`, never as itself, only when it is `HamQSO/<version> (<CALL>)` (F240, Club Log wants program and station); otherwise `400 bad_user_agent`.
 - **What comes back**: the service's status, `Content-Type` and body, as they are (also its errors: a `401` of QRZ is a `401` here). No other header of the service (no cookies).
 - **Redirects**: followed only on the same host (scheme, host and port), at most 5; 301/302/303 become a `GET` without body, 307/308 repeat the request. A redirect to another host is never followed (`502 upstream_redirect`).
 - **Limits**: request and answer body at most 10 MB; the service must answer within 30 s; **120 calls a minute per user**, **300 a minute per client address** (IPv4 by address, IPv6 by its /64; anonymous users are free to create: a new one per call does not get around it), and a server budget of **2000 a minute for users with an account** and **1000 a minute for anonymous users** (so anonymous traffic cannot starve accounts), all counted after the token check.
@@ -374,6 +375,7 @@ Every other answer is the service's own.
 | `429` | `{"error": "rate_limited", "retry_after_s": N}` + `Retry-After` | Over 120 calls a minute for the user, or 300 for the client address |
 | `503` | `{"error": "busy"}` | The server budget of the caller's kind is used up (accounts or anonymous users): try again later |
 | `400` | `{"error": "bad_path"}` | A `.`/`..` segment or a malformed query |
+| `400` | `{"error": "bad_user_agent"}` | An `X-HamQSO-User-Agent` that is not `HamQSO/<version> (<CALL>)` |
 | `502` | `{"error": "upstream_unavailable"}` | The service cannot be reached, or its answer broke off |
 | `502` | `{"error": "upstream_too_large"}` | The answer is over 10 MB |
 | `502` | `{"error": "upstream_redirect"}` | The service redirects to another host (or more than 5 times) |

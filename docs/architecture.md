@@ -150,7 +150,7 @@ GET /v1/rbn/skimmers ◄── GetListeningSkimmers (activity + LocateSkimmer + 
 
 ## The proxy: nothing kept, nothing logged
 
-On the phone the app talks to QRZ Logbook, eQSL, HRDLog, SOTA (SSO, SOTAwatch, sotadata), hamqsl.com and country-files.com directly; the credentials (QRZ API key, eQSL and HRDLog passwords, SOTA token) stay on the device. Those services send no CORS headers, so in a browser the web app must go through the server (F58 decision 16): `ANY /v1/proxy/{service}/{path}`, contract in [protocol.md](protocol.md#rest-the-proxy-v1proxy).
+On the phone the app talks to QRZ Logbook, eQSL, HRDLog, SOTA (SSO, SOTAwatch, sotadata), hamqsl.com, country-files.com and Club Log directly; the credentials (QRZ API key, eQSL and HRDLog passwords, SOTA token, Club Log token) stay on the device. Those services send no CORS headers (Club Log does, but a browser cannot set its User-Agent), so in a browser the web app must go through the server (F58 decision 16): `ANY /v1/proxy/{service}/{path}`, contract in [protocol.md](protocol.md#rest-the-proxy-v1proxy).
 
 `ForwardToUpstream` (use case: per-user limit, the log line) → `UpstreamProxy` (allowlist, forwarding) → the service. The rule: **the server passes the request on and keeps nothing**.
 

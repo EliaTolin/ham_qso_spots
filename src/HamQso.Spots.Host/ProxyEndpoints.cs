@@ -43,6 +43,7 @@ public static class ProxyEndpoints
                 ProxyOutcome.Answered => new UpstreamResult(reply),
                 ProxyOutcome.UnknownService => ApiResults.Error(StatusCodes.Status404NotFound, "unknown_service"),
                 ProxyOutcome.BadPath => ApiResults.Error(StatusCodes.Status400BadRequest, "bad_path"),
+                ProxyOutcome.BadUserAgent => ApiResults.Error(StatusCodes.Status400BadRequest, "bad_user_agent"),
                 ProxyOutcome.UpstreamTimeout => ApiResults.Error(StatusCodes.Status504GatewayTimeout, "upstream_timeout"),
                 ProxyOutcome.UpstreamTooLarge => ApiResults.Error(StatusCodes.Status502BadGateway, "upstream_too_large"),
                 ProxyOutcome.UpstreamRedirect => ApiResults.Error(StatusCodes.Status502BadGateway, "upstream_redirect"),
@@ -51,7 +52,7 @@ public static class ProxyEndpoints
         });
 
     private static Dictionary<string, string> Forwarded(HttpRequest request) =>
-        UpstreamProxy.ForwardedHeaders
+        UpstreamProxy.ForwardedHeaders.Append(UpstreamProxy.AppUserAgentHeader)
             .Where(name => request.Headers.ContainsKey(name))
             .ToDictionary(name => name, name => request.Headers[name].ToString(), StringComparer.OrdinalIgnoreCase);
 

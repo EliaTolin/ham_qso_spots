@@ -79,6 +79,33 @@ public sealed class ProxyApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task F240_the_user_agent_of_the_web_app_goes_out_as_User_Agent_and_never_as_itself()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/proxy/svc/echo/api/v1/qso/batch");
+        request.Headers.Add("X-HamQSO-User-Agent", "HamQSO/0.1.30 (IU2ABC)");
+
+        using var response = await Client().SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var seen = Assert.Single(upstream.Requests);
+        Assert.Equal("HamQSO/0.1.30 (IU2ABC)", seen.Headers["User-Agent"]);
+        Assert.False(seen.Headers.ContainsKey("X-HamQSO-User-Agent"));
+    }
+
+    [Fact]
+    public async Task F240_an_invalid_user_agent_is_a_400_and_nothing_goes_out()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/proxy/svc/echo/api/v1/qso");
+        request.Headers.Add("X-HamQSO-User-Agent", "Mozilla/5.0 (IU2ABC)");
+
+        using var response = await Client().SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("bad_user_agent", await Error(response));
+        Assert.Empty(upstream.Requests);
+    }
+
+    [Fact]
     public async Task Without_the_HamQSO_token_in_its_own_header_it_is_a_401_and_nothing_goes_out()
     {
         using var none = await Client(token: null).GetAsync(new Uri("/v1/proxy/svc/echo/x", UriKind.Relative), Ct);

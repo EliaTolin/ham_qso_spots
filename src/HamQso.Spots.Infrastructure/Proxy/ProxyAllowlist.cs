@@ -18,6 +18,7 @@ public sealed class ProxyAllowlist(IReadOnlyDictionary<string, Uri> services)
         ["sotadata"] = new("https://www.sotadata.org.uk"),
         ["hamqsl"] = new("https://www.hamqsl.com"),
         ["country-files"] = new("https://www.country-files.com"),
+        ["clublog"] = new("https://clublog.org"),
     });
 
     public IReadOnlyCollection<string> Keys => [.. services.Keys];

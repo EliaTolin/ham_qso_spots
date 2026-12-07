@@ -15,7 +15,8 @@ public interface IUpstreamProxy
 /// <summary>
 /// What goes to the service: <paramref name="Path"/> after the service key,
 /// <paramref name="Query"/> as received ("?a=b" or empty), the forwarded headers
-/// (Accept, Authorization, User-Agent), the body and its Content-Type.
+/// (Accept, Authorization, User-Agent, and X-HamQSO-User-Agent that replaces
+/// User-Agent), the body and its Content-Type.
 /// Credentials travel in here: never log or keep any part of it but the sizes.
 /// </summary>
 public sealed record ProxyCall(
@@ -39,6 +40,9 @@ public enum ProxyOutcome
 
     /// <summary>The service redirected to another host: never followed.</summary>
     UpstreamRedirect,
+
+    /// <summary>An X-HamQSO-User-Agent that is not "HamQSO/&lt;version&gt; (&lt;CALL&gt;)" (F240): nothing goes out.</summary>
+    BadUserAgent,
 }
 
 public sealed record ProxyReply(ProxyOutcome Outcome, int Status, string? ContentType, byte[] Body)

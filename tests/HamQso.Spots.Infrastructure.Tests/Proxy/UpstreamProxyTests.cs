@@ -151,6 +151,54 @@ public sealed class UpstreamProxyTests : IDisposable
             ValueTask.FromException<int>(new IOException("connection reset"));
     }
 
+    // F240, tests 20-24: the user agent of the web app (Club Log wants program and station in it).
+    [Theory]
+    [InlineData("HamQSO/0.1.30 (IU2ABC)")]
+    [InlineData("HamQSO/0.1.30+37 (IU2ABC/P)")]
+    public async Task F240_20_a_valid_X_HamQSO_User_Agent_becomes_the_User_Agent(string agent)
+    {
+        await Send(Call(headers: new() { ["User-Agent"] = "Mozilla/5.0", ["X-HamQSO-User-Agent"] = agent }));
+
+        var request = Assert.Single(service.Requests);
+        Assert.Equal(agent, request.Headers["User-Agent"]);
+        // 22: the header itself never goes out.
+        Assert.False(request.Headers.ContainsKey("X-HamQSO-User-Agent"));
+    }
+
+    [Theory]
+    [InlineData("Mozilla/5.0")]
+    [InlineData("HamQSO/0.1.30 (iu2abc)")]
+    [InlineData("HamQSO/0.1.30 (IU2ABC) extra")]
+    [InlineData("HamQSO/0.1.30 (AB)")]
+    [InlineData("HamQSO/0.1.30 (IU2ABCDEFGHIJKLM)")]
+    [InlineData("HamQSO/ (IU2ABC)")]
+    [InlineData("")]
+    public async Task F240_21_an_invalid_X_HamQSO_User_Agent_is_refused_without_calling(string agent)
+    {
+        var reply = await Send(Call(headers: new() { ["X-HamQSO-User-Agent"] = agent }));
+
+        Assert.Equal(ProxyOutcome.BadUserAgent, reply.Outcome);
+        Assert.Empty(service.Requests);
+    }
+
+    [Fact]
+    public async Task F240_23_a_DELETE_with_the_user_agent_reaches_the_service()
+    {
+        await Send(Call("DELETE", "api/v1/qso/123", headers: new() { ["Authorization"] = "Bearer t", ["X-HamQSO-User-Agent"] = "HamQSO/0.1.30 (IU2ABC)" }));
+
+        var request = Assert.Single(service.Requests);
+        Assert.Equal(("DELETE", "https://service.example/api/v1/qso/123"), (request.Method, request.Url));
+        Assert.Equal("HamQSO/0.1.30 (IU2ABC)", request.Headers["User-Agent"]);
+    }
+
+    [Fact]
+    public async Task F240_24_without_the_header_the_User_Agent_is_the_one_of_today()
+    {
+        await Send(Call(headers: new() { ["User-Agent"] = "Mozilla/5.0" }));
+
+        Assert.Equal("Mozilla/5.0", Assert.Single(service.Requests).Headers["User-Agent"]);
+    }
+
     [Fact]
     public async Task Unknown_services_and_bad_paths_never_leave()
     {
@@ -180,7 +228,11 @@ public sealed class UpstreamProxyTests : IDisposable
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
+            // As on the wire: the products of User-Agent are separated by spaces, other values by commas.
+            var headers = request.Headers.ToDictionary(
+                h => h.Key,
+                h => string.Join(h.Key.Equals("User-Agent", StringComparison.OrdinalIgnoreCase) ? " " : ",", h.Value),
+                StringComparer.OrdinalIgnoreCase);
             byte[]? body = null;
             if (request.Content is not null)
             {

@@ -1,3 +1,4 @@
+using HamQso.Spots.Infrastructure.Proxy;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.Extensions.Options;
 
@@ -24,8 +25,11 @@ public static class ApiCors
 {
     public static readonly string[] Methods = ["GET", "POST", "PUT", "DELETE", "OPTIONS"];
 
-    /// <summary>If-None-Match: the web app asks the catalog with the ETag it has (F53.3).</summary>
-    public static readonly string[] Headers = ["Authorization", "Content-Type", BearerAuth.ProxyHeader, "If-None-Match"];
+    /// <summary>
+    /// If-None-Match: the web app asks the catalog with the ETag it has (F53.3).
+    /// X-HamQSO-User-Agent: the user agent of the proxied call (F240).
+    /// </summary>
+    public static readonly string[] Headers = ["Authorization", "Content-Type", BearerAuth.ProxyHeader, "If-None-Match", UpstreamProxy.AppUserAgentHeader];
 
     /// <summary>What the web app reads of an answer beyond the safelisted headers (the catalog, F53.3).</summary>
     public static readonly string[] Exposed = ["ETag", "X-Reference-Count"];

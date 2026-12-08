@@ -5,16 +5,18 @@ using HamQso.Spots.Infrastructure.StationSources;
 namespace HamQso.Spots.Infrastructure.Tests.StationSources;
 
 /// <summary>F257: the requests to the sources say nothing of HamQSO, ask only when the list changed and read 404 as "not a POTA user".</summary>
-public sealed class StationSourceFeedsTests
+public sealed class StationSourceFeedsTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 8, 20, 0, 0, TimeSpan.Zero);
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "stations", name);
 
     private readonly FakeSources sources = new();
 
+    public void Dispose() => sources.Dispose();
+
     private StationSourceFeeds Feeds()
     {
-        var http = new HttpClient(sources);
+        var http = new HttpClient(sources, disposeHandler: false);
         StationSourceFeeds.Configure(http);
         return new StationSourceFeeds(http);
     }

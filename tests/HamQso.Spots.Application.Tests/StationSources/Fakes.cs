@@ -46,10 +46,10 @@ internal sealed class FakeStationStore : IStationSourceStore
         return Task.CompletedTask;
     }
 
-    public Task RecordFailureAsync(string source, string error, DateTimeOffset at, CancellationToken cancellationToken)
+    public Task RecordFailureAsync(string source, string message, DateTimeOffset at, CancellationToken cancellationToken)
     {
         var run = Runs.GetValueOrDefault(source) ?? new StationSourceRun(source, null, null, null, null, null);
-        Runs[source] = run with { LastError = error, LastErrorAt = at };
+        Runs[source] = run with { LastError = message, LastErrorAt = at };
         return Task.CompletedTask;
     }
 

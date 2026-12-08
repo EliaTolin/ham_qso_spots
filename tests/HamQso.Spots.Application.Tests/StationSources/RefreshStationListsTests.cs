@@ -1,3 +1,4 @@
+using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Application.StationSources;
 using HamQso.Spots.Domain.StationSources;
 using Microsoft.Extensions.Time.Testing;

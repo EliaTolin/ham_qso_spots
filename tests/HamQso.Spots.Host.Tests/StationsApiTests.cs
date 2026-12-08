@@ -1,3 +1,4 @@
+using HamQso.Spots.Application.Ports;
 using System.Net;
 using System.Text.Json;
 using HamQso.Spots.Application.StationSources;
@@ -64,7 +65,8 @@ public sealed class StationsApiTests : IDisposable
         using var response = await Get("?call=k1abc");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("private, max-age=3600", response.Headers.CacheControl?.ToString());
+        Assert.True(response.Headers.CacheControl?.Private);
+        Assert.Equal(TimeSpan.FromHours(1), response.Headers.CacheControl?.MaxAge);
         using var body = await Json(response);
         var root = body.RootElement;
         Assert.Equal("K1ABC", root.GetProperty("callsign").GetString());

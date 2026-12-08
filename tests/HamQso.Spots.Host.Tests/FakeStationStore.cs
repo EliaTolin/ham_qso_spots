@@ -34,7 +34,7 @@ public sealed class FakeStationStore : IStationSourceStore
 
     public Task RecordSuccessAsync(string source, DateTimeOffset at, int? rows, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task RecordFailureAsync(string source, string error, DateTimeOffset at, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task RecordFailureAsync(string source, string message, DateTimeOffset at, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task UpsertPskAsync(IReadOnlyList<PskLocator> locators, CancellationToken cancellationToken) => Task.CompletedTask;
 

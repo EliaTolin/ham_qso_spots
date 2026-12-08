@@ -96,7 +96,7 @@ public sealed class StationSourceRulesTests
         Assert.False(DailySchedule.IsDue(Slot, At(8, 20, 0), At(8, 3, 16), []));
         Assert.False(DailySchedule.IsDue(Slot, At(9, 3, 14), At(8, 3, 16), []));
         Assert.True(DailySchedule.IsDue(Slot, At(9, 3, 15), At(8, 3, 16), []));
-        Assert.False(DailySchedule.IsDue(Slot, At(9, 1, 0), At(8, 1, 0), []));
+        Assert.False(DailySchedule.IsDue(Slot, At(9, 1, 0), At(8, 4, 0), []));
         Assert.True(DailySchedule.IsDue(Slot, At(8, 4, 0), At(8, 1, 0), []));
     }
 

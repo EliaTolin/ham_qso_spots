@@ -22,6 +22,7 @@ app.MapReferenceCatalogApi();
 app.MapSendSpotApi();
 app.MapProxyApi();
 app.MapRbnApi();
+app.MapStationsApi();
 await app.RunAsync();
 
 static Task WriteHealth(HttpContext context, Microsoft.Extensions.Diagnostics.HealthChecks.HealthReport report)

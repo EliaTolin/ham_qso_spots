@@ -11,6 +11,7 @@ using HamQso.Spots.Domain.Protection;
 using HamQso.Spots.Application.Rbn;
 using HamQso.Spots.Application.Reading;
 using HamQso.Spots.Application.Sending;
+using HamQso.Spots.Application.StationSources;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Infrastructure.Alerts;
 using HamQso.Spots.Infrastructure.Auth;
@@ -27,6 +28,7 @@ using HamQso.Spots.Infrastructure.Rbn;
 using HamQso.Spots.Infrastructure.Sending;
 using HamQso.Spots.Infrastructure.Sources;
 using HamQso.Spots.Infrastructure.Sources.Telnet;
+using HamQso.Spots.Infrastructure.StationSources;
 using Microsoft.Extensions.Options;
 using System.Net;
 using Npgsql;
@@ -146,6 +148,7 @@ public static class ServiceCollectionExtensions
 
         AddCallsignProtection(services, configuration);
         AddCallsignDirectory(services, configuration);
+        AddStationSources(services, configuration);
 
         // F172: which spotted stations use HamQSO (needs the secret key; a local run marks none).
         if (!string.IsNullOrWhiteSpace(configuration[$"{SupabaseOptions.Section}:SecretKey"]))
@@ -185,6 +188,30 @@ public static class ServiceCollectionExtensions
         AddRegistry<NmhhRegistryProvider>(services);
         services.AddSingleton<RefreshCallsignDirectory>();
         services.AddHostedService<CallsignDirectoryWorker>();
+    }
+
+    /// <summary>
+    /// F257: the open data of the stations (LoTW, eQSL AG, PSKReporter, POTA). GET /v1/stations always reads the
+    /// tables; the downloads and "stations" in /health only with Stations:Enabled (off in a local run). The sources get
+    /// their own HttpClient with no header at all: nothing in the requests says HamQSO (rule of Elia).
+    /// </summary>
+    private static void AddStationSources(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton<IStationSourceStore, PostgresStationSourceStore>();
+        services.AddSingleton<PotaQueue>();
+        services.AddSingleton<GetStationData>();
+        services.AddSingleton<StationLookupLimiter>();
+        if (!configuration.GetValue("Stations:Enabled", false)) return;
+        services.AddHttpClient<IStationSourceFeeds, StationSourceFeeds>(StationSourceFeeds.Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseCookies = false, AutomaticDecompression = DecompressionMethods.All })
+            .RemoveAllLoggers();
+        services.AddSingleton<RefreshStationLists>();
+        services.AddSingleton<PollPskReporter>();
+        services.AddSingleton<RefreshPotaProfiles>();
+        services.AddHostedService<StationSourcesWorker>();
+        services.AddHostedService<PskReporterLocatorWorker>();
+        services.AddHostedService<PotaProfileWorker>();
+        services.AddHealthChecks().AddCheck<StationsHealthCheck>(StationsHealthCheck.Name);
     }
 
     private static void AddRegistry<TProvider>(IServiceCollection services)

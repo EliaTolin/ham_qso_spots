@@ -218,7 +218,7 @@ Authorization: Bearer <access_token>
 
 | Parameter | Values | Which spots (`SpotSearch` in the Domain) |
 |---|---|---|
-| `call` | 3 to 20 letters, digits or `/`; the base callsign is used (`EA8/IU4VRB/P` → `IU4VRB`) | Spots of the last 24 hours whose base callsign **starts with** it, every program (RBN too), QRT included. One per callsign and program, the most recent. The exact base first, then the most recent. At most 20. |
+| `call` | 3 to 20 letters, digits or `/`; the base callsign is used (`EA8/IU4VRB/P` → `IU4VRB`), and it too must be at least 3 characters (`I/P` → `I` is refused) | Spots of the last 24 hours whose base callsign **starts with** it, every program (RBN too), QRT included. One per callsign and program, the most recent. The exact base first, then the most recent. At most 20. |
 | `khz` | As for `/v1/spots/on-frequency` | Spots of the last 30 minutes on the frequency (the same tolerances as `/v1/spots/on-frequency`), every program (RBN too). One per station, the most recent; a station whose latest spot is QRT is left out. Order: the most recent minute first, clusters before RBN in the same minute, then the nearest. At most 10. |
 | `ref` | A POTA (`US-1234`), SOTA (`I/LO-001`) or WWFF (`IFF-0123`) reference, any case | POTA, SOTA and WWFF spots of the last 24 hours on the reference. One per band, the most recent; a band whose latest spot is QRT is left out. The most recent first. At most 10. |
 
@@ -230,7 +230,7 @@ Answer `200`, the spots in the [same shape](#the-spot) as in the lists, an empty
 { "spots": [ { "program": "pota", "seq": 7919, "callsign": "K4RCY", "frequency_khz": 14080, … } ] }
 ```
 
-The text searched is not kept and not logged.
+The text searched is not kept and not logged. Callsign search reads the `base_callsign` column, written at every save since F247: spots saved before it have none and are not found by callsign (no backfill; they leave the 24 hour window within a day), and a spot updated by a later copy gets it then.
 
 ### Errors
 

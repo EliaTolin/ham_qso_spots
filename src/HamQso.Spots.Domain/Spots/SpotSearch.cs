@@ -43,7 +43,7 @@ public static partial class SpotSearch
         if (c.Length < MinCallLength || c.Length > Callsign.MaxLength) return null;
         if (!c.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '/')) return null;
         var prefix = Callsign.Base(c);
-        return prefix.Length == 0 ? null : prefix;
+        return prefix.Length < MinCallLength ? null : prefix;
     }
 
     /// <summary>A POTA, SOTA or WWFF reference, with the patterns of the app's Programs.ofReference.</summary>

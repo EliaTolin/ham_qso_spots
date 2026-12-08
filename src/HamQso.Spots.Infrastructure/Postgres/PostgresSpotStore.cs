@@ -156,12 +156,17 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
 
     /// <summary>
     /// F247: the stations whose base callsign starts with the prefix (@Pattern is the prefix and "%"),
-    /// through dx_spots_base_callsign; the most recent row of every callsign and program. Rows saved
-    /// before the column existed have no base callsign and are not found (no backfill, 24 h window).
+    /// through dx_spots_base_callsign; the most recent row of every callsign and program, at most
+    /// <see cref="MaxSearchCandidates"/>, the exact base first, then the newest. Rows saved before the
+    /// column existed have no base callsign and are not found (no backfill, 24 h window).
     /// </summary>
     internal static readonly string RecentByBaseCallsignSql =
-        "select distinct on (callsign, program) " + Select["select ".Length..] +
-        " where base_callsign like @Pattern and spot_time between @Since and @Until order by callsign, program, spot_time desc, seq desc";
+        "select * from (select distinct on (callsign, program) base_callsign as search_base, " + Select["select ".Length..] +
+        " where base_callsign like @Pattern and spot_time between @Since and @Until order by callsign, program, spot_time desc, seq desc) t" +
+        $" order by (search_base = @Exact) desc, spottime desc, seq desc limit {MaxSearchCandidates}";
+
+    /// <summary>F247: the most candidates of a callsign search (a short prefix matches many stations).</summary>
+    internal const int MaxSearchCandidates = 200;
 
     /// <summary>F247: the xOTA spots of a reference, through dx_spots_program_time_idx.</summary>
     internal const string RecentOfReferenceSql =
@@ -170,8 +175,9 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
     public async Task<IReadOnlyList<Spot>> RecentByBaseCallsignAsync(string prefix, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(prefix);
+        if (!prefix.All(char.IsAsciiLetterOrDigit)) throw new ArgumentException("Only letters and digits: it goes into a LIKE pattern.", nameof(prefix));
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await connection.QueryAsync<SpotRow>(new CommandDefinition(RecentByBaseCallsignSql, new { Pattern = prefix + "%", Since = since.UtcDateTime, Until = until.UtcDateTime }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<SpotRow>(new CommandDefinition(RecentByBaseCallsignSql, new { Pattern = prefix + "%", Exact = prefix, Since = since.UtcDateTime, Until = until.UtcDateTime }, cancellationToken: cancellationToken)).ConfigureAwait(false);
         return [.. rows.Select(r => r.ToSpot())];
     }
 

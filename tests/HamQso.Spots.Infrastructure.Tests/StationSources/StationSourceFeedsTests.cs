@@ -53,6 +53,14 @@ public sealed class StationSourceFeedsTests : IDisposable
     }
 
     [Fact]
+    public void The_handler_sends_no_trace_headers_and_no_cookies()
+    {
+        using var handler = StationSourceFeeds.CreateHandler();
+        Assert.Null(handler.ActivityHeadersPropagator);
+        Assert.False(handler.UseCookies);
+    }
+
+    [Fact]
     public async Task A_list_is_asked_with_its_ETag_and_304_means_unchanged()
     {
         sources.Answer = r => r.Headers.IfNoneMatch.Any(e => e.Tag == "\"lotw-1\"")

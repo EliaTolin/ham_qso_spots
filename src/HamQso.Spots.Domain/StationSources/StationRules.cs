@@ -31,10 +31,13 @@ public static partial class StationLocator
     private static partial Regex Valid();
 }
 
-/// <summary>F257: a locator PSKReporter sees again is written only when it changed or the last write is a day old.</summary>
+/// <summary>
+/// F257: a locator PSKReporter sees again is written only when it changed or the last write is an hour old, so its
+/// "heard" time lags at most an hour (a portable call lasts 24 hours in the app).
+/// </summary>
 public static class PskWrites
 {
-    public static readonly TimeSpan RewriteAfter = TimeSpan.FromHours(24);
+    public static readonly TimeSpan RewriteAfter = TimeSpan.FromHours(1);
 
     public static bool ShouldWrite(PskLocator seen, PskLocator? lastWritten)
     {

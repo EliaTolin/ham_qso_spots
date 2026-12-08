@@ -18,6 +18,14 @@ public sealed class StationSourceFeeds(HttpClient http) : IStationSourceFeeds
     public static Uri PotaUrl(string callsign) => new($"https://api.pota.app/stats/user/{Uri.EscapeDataString(callsign)}");
 
     /// <summary>No default header at all; the LoTW list (about 10 MB) gets time.</summary>
+    /// <summary>No cookies and no trace headers (traceparent): nothing that ties the requests to us.</summary>
+    public static SocketsHttpHandler CreateHandler() => new()
+    {
+        UseCookies = false,
+        AutomaticDecompression = DecompressionMethods.All,
+        ActivityHeadersPropagator = null,
+    };
+
     public static void Configure(HttpClient http)
     {
         ArgumentNullException.ThrowIfNull(http);

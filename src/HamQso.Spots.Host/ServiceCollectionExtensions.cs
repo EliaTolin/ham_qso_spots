@@ -203,7 +203,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<StationLookupLimiter>();
         if (!configuration.GetValue("Stations:Enabled", false)) return;
         services.AddHttpClient<IStationSourceFeeds, StationSourceFeeds>(StationSourceFeeds.Configure)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseCookies = false, AutomaticDecompression = DecompressionMethods.All })
+            .ConfigurePrimaryHttpMessageHandler(StationSourceFeeds.CreateHandler)
             .RemoveAllLoggers();
         services.AddSingleton<RefreshStationLists>();
         services.AddSingleton<PollPskReporter>();

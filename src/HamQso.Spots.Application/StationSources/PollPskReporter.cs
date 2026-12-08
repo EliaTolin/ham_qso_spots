@@ -12,7 +12,7 @@ public enum PskPollOutcome
 
 /// <summary>
 /// F257: PSKReporter's locators, never two calls less than 5 minutes apart (also after an error; 15 and 30 minutes
-/// after 3 errors in a row). Only new, changed or 24-hour-old locators are written.
+/// after 3 errors in a row). Only new, changed or hour-old locators are written.
 /// </summary>
 public sealed class PollPskReporter(IStationSourceStore store, IStationSourceFeeds feeds, TimeProvider time)
 {
@@ -47,7 +47,7 @@ public sealed class PollPskReporter(IStationSourceStore store, IStationSourceFee
         }
     }
 
-    /// <summary>Locators written more than 24 hours ago are written again anyway: no need to remember them.</summary>
+    /// <summary>Locators written more than an hour ago are written again anyway: no need to remember them.</summary>
     private void Forget(DateTimeOffset now)
     {
         foreach (var callsign in written.Where(w => now - w.Value.SeenAt > PskWrites.RewriteAfter).Select(w => w.Key).ToList())

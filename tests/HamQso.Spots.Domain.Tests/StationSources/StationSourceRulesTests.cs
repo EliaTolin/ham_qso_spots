@@ -50,13 +50,13 @@ public sealed class StationSourceRulesTests
     public void A_locator_not_valid_or_AA00_is_dropped(string? raw) => Assert.Null(StationLocator.Normalize(raw));
 
     [Fact]
-    public void A_PSKReporter_locator_is_rewritten_when_never_written_changed_or_older_than_24_hours()
+    public void A_PSKReporter_locator_is_rewritten_when_never_written_changed_or_older_than_an_hour()
     {
         var seen = new PskLocator("IU4VRB", "JN54QI", Now);
         Assert.True(PskWrites.ShouldWrite(seen, null));
         Assert.True(PskWrites.ShouldWrite(seen, new PskLocator("IU4VRB", "JN54QJ", Now.AddMinutes(-5))));
-        Assert.True(PskWrites.ShouldWrite(seen, new PskLocator("IU4VRB", "JN54QI", Now.AddHours(-24))));
-        Assert.False(PskWrites.ShouldWrite(seen, new PskLocator("IU4VRB", "JN54QI", Now.AddHours(-23))));
+        Assert.True(PskWrites.ShouldWrite(seen, new PskLocator("IU4VRB", "JN54QI", Now.AddHours(-1))));
+        Assert.False(PskWrites.ShouldWrite(seen, new PskLocator("IU4VRB", "JN54QI", Now.AddMinutes(-55))));
     }
 
     [Fact]

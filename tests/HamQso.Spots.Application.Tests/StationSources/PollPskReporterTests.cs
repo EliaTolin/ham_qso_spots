@@ -49,7 +49,7 @@ public sealed class PollPskReporterTests
     }
 
     [Fact]
-    public async Task Only_new_changed_or_older_than_24_hours_locators_are_written()
+    public async Task Only_new_changed_or_older_than_an_hour_locators_are_written()
     {
         var seen = new List<PskLocator> { new("IU4VRB", "JN54QI", Now), new("K1ABC", "FN42", Now) };
         feeds.Psk = () => seen.Select(s => s with { SeenAt = time.GetUtcNow() }).ToList();
@@ -64,7 +64,12 @@ public sealed class PollPskReporterTests
         await poll.RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal(["K1ABC"], store.PskWrites[^1].Select(p => p.Callsign));
 
-        time.Advance(TimeSpan.FromHours(24));
+        var writes = store.PskWrites.Count;
+        time.Advance(TimeSpan.FromMinutes(50));
+        await poll.RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(writes, store.PskWrites.Count);
+
+        time.Advance(TimeSpan.FromMinutes(10));
         await poll.RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal(["IU4VRB", "K1ABC"], store.PskWrites[^1].Select(p => p.Callsign));
     }

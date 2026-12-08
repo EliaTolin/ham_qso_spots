@@ -6,7 +6,6 @@ using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.Spots;
 using HamQso.Spots.Infrastructure.Postgres;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 
 namespace HamQso.Spots.Host.Tests;
 
@@ -14,7 +13,7 @@ public sealed class WorkerTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 27, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly FakeTimeProvider time = new(Now);
+    private readonly WaitingTime time = new(Now);
     private readonly FakeStore store = new();
     private readonly SourceHealthRegistry health;
     private readonly IngestSpots ingest;
@@ -41,21 +40,6 @@ public sealed class WorkerTests : IDisposable
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(10, TestContext.Current.CancellationToken);
-        Assert.True(condition(), "condition not reached in 5 s");
-    }
-
-    /// <summary>
-    /// Moves the fake clock by <paramref name="step"/> until the condition holds:
-    /// the worker may not be waiting yet when the first step comes.
-    /// </summary>
-    private async Task AdvanceUntil(TimeSpan step, Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!condition() && DateTime.UtcNow < deadline)
-        {
-            time.Advance(step);
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-        }
         Assert.True(condition(), "condition not reached in 5 s");
     }
 
@@ -107,8 +91,9 @@ public sealed class WorkerTests : IDisposable
         using var worker = new IngestionWorker([source], ingest, new FakeSchema(), health, new NoAlerts(), time, NullLogger<IngestionWorker>.Instance);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await WaitFor(() => source.Reads == 1);
-        await AdvanceUntil(TimeSpan.FromSeconds(10), () => source.Reads == 2);
+        await WaitFor(() => source.Reads == 1 && time.Timers == 1);
+        time.Advance(TimeSpan.FromSeconds(10));
+        await WaitFor(() => source.Reads == 2);
         await worker.StopAsync(TestContext.Current.CancellationToken);
     }
 
@@ -120,8 +105,9 @@ public sealed class WorkerTests : IDisposable
         store.FailDeletes = 1;
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await WaitFor(() => store.DeleteCalls.Count == 1);
-        await AdvanceUntil(TimeSpan.FromHours(1), () => store.DeleteCalls.Count >= 2);
+        await WaitFor(() => store.DeleteCalls.Count == 1 && time.Timers == 1);
+        time.Advance(TimeSpan.FromHours(1));
+        await WaitFor(() => store.DeleteCalls.Count == 2 && rbn.Calls.Count == 1);
         await worker.StopAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(Now, store.DeleteCalls[0]);

@@ -151,20 +151,6 @@ public sealed class CallsignDirectoryWorkerTests
         public Task RecordFailureAsync(string registry, string reason, DateTimeOffset at, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    /// <summary>Counts the waits started, so that a test moves the clock only once the worker is waiting.</summary>
-    private sealed class WaitingTime(DateTimeOffset start) : FakeTimeProvider(start)
-    {
-        private int timers;
-
-        public int Timers => Volatile.Read(ref timers);
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            Interlocked.Increment(ref timers);
-            return base.CreateTimer(callback, state, dueTime, period);
-        }
-    }
-
     private sealed class ListLogger : ILogger<CallsignDirectoryWorker>
     {
         private readonly List<string> lines = [];

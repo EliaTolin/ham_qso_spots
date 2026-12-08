@@ -199,6 +199,19 @@ The apps keep the world reference catalog offline (search, "near you" and names 
 
 Not used (Elia, 21/11/2026): Canada (commercial reuse needs permission), Austria (amateur radio purposes only), Australia (private holders may not be shown), New Zealand (key, in-house use), United Kingdom (not verified), Malaysia (web pages only).
 
+## Open data of the stations (F257)
+
+Four public sources, kept in Postgres and served by `GET /v1/stations` ([protocol.md](protocol.md)). The requests carry no header at all (own `HttpClient`, no User-Agent, no `appcontact`): nothing says HamQSO (Elia). Rules in `Domain/StationSources` (`StationRules.cs`), use cases in `Application/StationSources`, downloads, parsers and the store in `Infrastructure/StationSources`.
+
+| Source | Table | How | When |
+|---|---|---|---|
+| ARRL LoTW user list (`lotw-user-activity.csv`, callsign and last upload) | `station_lotw` | whole list, binary COPY into a temporary table and merged in one transaction; `If-None-Match` with the last ETag (304: nothing to do) | once a day after 03:15 UTC |
+| eQSL AG list (`AGMemberList.txt`) | `station_eqsl_ag` | as LoTW | once a day after 03:30 UTC |
+| PSKReporter (`retrieve.html?rronly=1&lastseqno=…`, the active receivers) | `station_psk` (callsign, locator, seen) | upsert; the same callsign and locator is written again only after 24 hours | every 5 minutes; after 3 errors in a row 15, then 30 |
+| POTA profile (`api.pota.app/profile/<call>`) | `station_pota` | one callsign at a time from a queue (`PotaQueue`, 1000 at most) filled by the lookups whose profile is missing or old (7 days, 30 when POTA has none); the base callsign is asked | one call every 2 s, at most 500 a UTC day; after 3 errors in a row a 10-minute pause |
+
+`StationSourcesWorker` checks the two lists every 15 minutes (`DailySchedule`: due once a day from its slot, a failure retried after an hour, at most 3 tries a day) and at 04:00 UTC deletes PSKReporter and POTA rows older than 90 days. A list with too few rows (LoTW under 100,000, eQSL under 50,000) changes nothing and is recorded as a failure. State per source in `station_source_runs` (`etag`, `last_success_at`, `last_error_at`, `last_error`, `row_count`). Everything only with `Stations:Enabled` (off in Development); `GET /v1/stations` reads the tables always.
+
 ## Access control
 
 - **Apps** connect to Mosquitto with the Supabase access token as password. `mosquitto-go-auth` (HTTP backend) asks the server: `POST /mqtt/user` (who may connect), `/mqtt/acl` (who may read or write a topic), `/mqtt/superuser` (always no).
@@ -211,7 +224,7 @@ Not used (Elia, 21/11/2026): Canada (commercial reuse needs permission), Austria
 
 ## Health
 
-`GET /health` → `{"status": "Healthy|Degraded|Unhealthy", "sources": {"<name>": "ok|failing|starting", …}}`. Entries: every source, `broker` (publishing to Mosquitto), `alerts` (calls to `alert_spots`), `archive` (saves to Postgres). Degraded when some entry is failing, Unhealthy when all are. An entry is failing when its last report was a failure. The HTTP status is 200 also when Degraded: monitors must look at the body ([operations.md](operations.md)).
+`GET /health` → `{"status": "Healthy|Degraded|Unhealthy", "sources": {"<name>": "ok|failing|starting", …}}`. Entries: every source, `broker` (publishing to Mosquitto), `alerts` (calls to `alert_spots`), `archive` (saves to Postgres), `stations` (F257, only with `Stations:Enabled`: ok when LoTW imported in the last 9 days, eQSL AG in the last 3 and PSKReporter in the last 30 minutes; failing for a few minutes after the first deploy, until the first downloads). Degraded when some entry is failing, Unhealthy when all are. An entry is failing when its last report was a failure. The HTTP status is 200 also when Degraded: monitors must look at the body ([operations.md](operations.md)).
 
 ## Decisions
 

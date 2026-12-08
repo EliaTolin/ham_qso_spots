@@ -188,6 +188,25 @@ public sealed class TestHost : WebApplicationFactory<Program>
 
         public Task<IReadOnlyList<Domain.Spots.Spot>> RecentNearAsync(double fromKhz, double toKhz, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) =>
             NearbyFailure is null ? Task.FromResult(Nearby) : Task.FromException<IReadOnlyList<Domain.Spots.Spot>>(NearbyFailure);
+
+        /// <summary>What the archive gives for GET /v1/spots/search by callsign or reference (F247).</summary>
+        public IReadOnlyList<Domain.Spots.Spot> Searched { get; set; } = [];
+
+        public string? LastPrefix { get; private set; }
+
+        public string? LastReference { get; private set; }
+
+        public Task<IReadOnlyList<Domain.Spots.Spot>> RecentByBaseCallsignAsync(string prefix, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken)
+        {
+            LastPrefix = prefix;
+            return Task.FromResult(Searched);
+        }
+
+        public Task<IReadOnlyList<Domain.Spots.Spot>> RecentOfReferenceAsync(string reference, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken)
+        {
+            LastReference = reference;
+            return Task.FromResult(Searched);
+        }
     }
 
     /// <summary>The RBN without telnet: Push sends a line to everyone reading, <see cref="SetStatus"/> changes its state.</summary>

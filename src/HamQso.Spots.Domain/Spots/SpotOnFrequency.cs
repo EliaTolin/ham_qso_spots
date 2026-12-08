@@ -69,10 +69,11 @@ public static class SpotOnFrequency
             .FirstOrDefault();
     }
 
-    /// <summary>The source says so or the comment does, in every program, as the app's isQrt.</summary>
-    private static bool IsQrt(Spot spot) => spot.Qrt || QrtComment.Says(spot.Comment);
+    /// <summary>The source says so or the comment does, in every program, as the app's isQrt. Shared with <see cref="SpotSearch"/>.</summary>
+    internal static bool IsQrt(Spot spot) => spot.Qrt || QrtComment.Says(spot.Comment);
 
-    private static double? DistanceIfOnFrequency(double khz, Spot spot)
+    /// <summary>How far the spot is from <paramref name="khz"/> when on its frequency; null otherwise. Shared with <see cref="SpotSearch"/>.</summary>
+    internal static double? DistanceIfOnFrequency(double khz, Spot spot)
     {
         var dial = BandPlan.CallingDialFor(spot.FrequencyKhz, spot.Mode);
         var distance = Math.Abs((dial ?? spot.FrequencyKhz) - khz);

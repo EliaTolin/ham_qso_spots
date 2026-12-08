@@ -2,7 +2,7 @@ using HamQso.Spots.Domain.Spots;
 
 namespace HamQso.Spots.Application.Ports;
 
-/// <summary>The archive read for the apps (GET /v1/spots, /v1/spots/on-frequency). Every page carries the current seq.</summary>
+/// <summary>The archive read for the apps (GET /v1/spots, /v1/spots/on-frequency, /v1/spots/search). Every page carries the current seq.</summary>
 public interface ISpotReader
 {
     /// <summary>The newest spots of the filter, by spot time.</summary>
@@ -13,6 +13,16 @@ public interface ISpotReader
 
     /// <summary>Spots of every program from <paramref name="since"/> to <paramref name="until"/> (ends included), with a frequency in the range (ends included), QRT too: the candidates of GET /v1/spots/on-frequency.</summary>
     Task<IReadOnlyList<Spot>> RecentNearAsync(double fromKhz, double toKhz, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// F247: spots of every program from <paramref name="since"/> to <paramref name="until"/> (ends included) whose base
+    /// callsign starts with <paramref name="prefix"/> (letters and digits in capitals), QRT too; at least the most recent
+    /// of every callsign and program. The candidates of GET /v1/spots/search?call.
+    /// </summary>
+    Task<IReadOnlyList<Spot>> RecentByBaseCallsignAsync(string prefix, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken);
+
+    /// <summary>F247: POTA, SOTA and WWFF spots of the reference (in capitals) in the window, QRT too: the candidates of GET /v1/spots/search?ref.</summary>
+    Task<IReadOnlyList<Spot>> RecentOfReferenceAsync(string reference, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -80,6 +80,12 @@ public class GetSpotsTests
 
         private long Seq => all.Length == 0 ? 0 : all.Max(s => s.Seq!.Value);
 
+        public Task<IReadOnlyList<Spot>> RecentByBaseCallsignAsync(string prefix, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Spot>> RecentOfReferenceAsync(string reference, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<SpotPage> LatestAsync(SpotFilter filter, int limit, CancellationToken cancellationToken)
         {
             LastLimit = limit;

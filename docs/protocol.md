@@ -5,7 +5,7 @@ How an app (or any client) gets spots from the spots server, how a client withou
 - **REST** `GET https://spot.hamqso.app/v1/spots` gives the starting list, or what changed since the last spot the client saw.
 - **MQTT** `wss://spot.hamqso.app/mqtt` pushes the news live, as soon as a spot is saved.
 
-[`GET /v1/spots/on-frequency`](#rest-get-v1spotson-frequency-who-is-on-this-frequency) answers one question: who was spotted on this frequency in the last minutes.
+[`GET /v1/spots/on-frequency`](#rest-get-v1spotson-frequency-who-is-on-this-frequency) answers one question: who was spotted on this frequency in the last minutes. [`GET /v1/spots/search`](#rest-get-v1spotssearch-the-search-bar) answers the app's search bar (F247): a callsign, a frequency or a reference.
 
 There is no "remove" and no expiry: a spot is shown with its age ("5 min ago") from `spot_time`; hiding old spots is a choice of the client.
 
@@ -204,6 +204,44 @@ Known limit: every spot is judged alone, on what it says, and only spots near th
 |---|---|---|
 | `401` | As for `/v1/spots` (checked first) | empty |
 | `400` | `khz` missing, not a plain number (`abc`, `14285,5`, `1e5`, `NaN`, repeated) or not positive | `{"error": "khz must be a positive number"}` |
+
+## REST: `GET /v1/spots/search` (the search bar)
+
+F247. What the app's search bar shows under "Spot": recent spots of a callsign, of a frequency or of a reference. Same authentication as `/v1/spots`, anonymous users included. Exactly one parameter:
+
+```
+GET https://spot.hamqso.app/v1/spots/search?call=IU4V
+GET https://spot.hamqso.app/v1/spots/search?khz=14285
+GET https://spot.hamqso.app/v1/spots/search?ref=US-6701
+Authorization: Bearer <access_token>
+```
+
+| Parameter | Values | Which spots (`SpotSearch` in the Domain) |
+|---|---|---|
+| `call` | 3 to 20 letters, digits or `/`; the base callsign is used (`EA8/IU4VRB/P` → `IU4VRB`), and it too must be at least 3 characters (`I/P` → `I` is refused) | Spots of the last 24 hours whose base callsign **starts with** it, every program (RBN too), QRT included. One per callsign and program, the most recent. The exact base first, then the most recent. At most 20. |
+| `khz` | As for `/v1/spots/on-frequency` | Spots of the last 30 minutes on the frequency (the same tolerances as `/v1/spots/on-frequency`), every program (RBN too). One per station, the most recent; a station whose latest spot is QRT is left out. Order: the most recent minute first, clusters before RBN in the same minute, then the nearest. At most 10. |
+| `ref` | A POTA (`US-1234`), SOTA (`I/LO-001`) or WWFF (`IFF-0123`) reference, any case | POTA, SOTA and WWFF spots of the last 24 hours on the reference. One per band, the most recent; a band whose latest spot is QRT is left out. The most recent first. At most 10. |
+
+Every window also takes spots up to 5 minutes ahead of the server's clock, as on-frequency.
+
+Answer `200`, the spots in the [same shape](#the-spot) as in the lists, an empty list when there is none:
+
+```json
+{ "spots": [ { "program": "pota", "seq": 7919, "callsign": "K4RCY", "frequency_khz": 14080, … } ] }
+```
+
+The text searched is not kept and not logged. Callsign search reads the `base_callsign` column, written at every save since F247: spots saved before it have none and are not found by callsign (no backfill; they leave the 24 hour window within a day), and a spot updated by a later copy gets it then.
+
+### Errors
+
+| Status | When | Body |
+|---|---|---|
+| `401` | As for `/v1/spots` (checked first) | empty |
+| `429` | More than 60 searches in a minute by the same user | empty, with `Retry-After` in seconds |
+| `400` | None or more than one of `call`, `khz`, `ref`, or one repeated | `{"error": "give exactly one of call, khz or ref"}` |
+| `400` | `call` too short, too long or with other characters | `{"error": "call must be 3 to 20 letters, digits or /"}` |
+| `400` | `khz` as for `/v1/spots/on-frequency` | `{"error": "khz must be a positive number"}` |
+| `400` | `ref` not a POTA, SOTA or WWFF reference | `{"error": "ref must be a POTA, SOTA or WWFF reference"}` |
 
 ## MQTT: the news
 
@@ -514,11 +552,11 @@ Latitude and longitude have at most 5 decimals; a tab or a line break inside a n
 
 ## CORS
 
-The HTTP API (`/v1/spots`, `/v1/spots/on-frequency`, `/v1/references/catalog`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
+The HTTP API (`/v1/spots`, `/v1/spots/on-frequency`, `/v1/spots/search`, `/v1/references/catalog`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
 
 ## Limits and attribution
 
-- At most 200 spots per answer. No rate limit on the lists or on `/v1/spots/on-frequency` yet: be gentle (one list per open or reconnection, one question per frequency, not polling). Sending spots is limited (above).
+- At most 200 spots per answer. No rate limit on the lists or on `/v1/spots/on-frequency` yet: be gentle (one list per open or reconnection, one question per frequency, not polling). `/v1/spots/search`: 60 searches a minute per user. Sending spots is limited (above).
 - HamQTH asks to show "Data provided by HamQTH.com" where its data is shown.
 - RBN data (spots, skimmers, node list): cite "Reverse Beacon Network" with a link to https://www.reversebeacon.net where it is shown (F71).
 - Tested capacity (27/10/2026): up to 500 clients connected at once with news delivered to all within 0.9 s (95th percentile); about 900 is the current limit.

@@ -20,13 +20,13 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
     private const string Columns =
         "program, spot_key, callsign, frequency_khz, spot_time, feeds, spotters, band, mode, mode_source, mode_category, " +
         "reference, location, dxcc, continent, latitude, longitude, comment, spotter_locator, " +
-        "reference_name, activator_name, altitude_m, points, lotw, eqsl, qrt, operator_name, operator_city, operator_region, operator_locator, hamqso, skimmers, speed, speed_unit";
+        "reference_name, activator_name, altitude_m, points, lotw, eqsl, qrt, operator_name, operator_city, operator_region, operator_locator, hamqso, skimmers, speed, speed_unit, base_callsign";
 
     private const string Upsert =
         $"insert into dx_spots ({Columns}) values (@Program, @SpotKey, @Callsign, @FrequencyKhz, @SpotTime, @Feeds, @Spotters, " +
         "@Band, @Mode, @ModeSource, @ModeCategory, @Reference, @Location, @Dxcc, @Continent, @Latitude, @Longitude, @Comment, @SpotterLocator, " +
         "@ReferenceName, @ActivatorName, @AltitudeM, @Points, @Lotw, @Eqsl, @Qrt, @OperatorName, @OperatorCity, @OperatorRegion, @OperatorLocator, @Hamqso, " +
-        "@Skimmers::jsonb, @Speed, @SpeedUnit) " +
+        "@Skimmers::jsonb, @Speed, @SpeedUnit, @BaseCallsign) " +
         "on conflict (program, spot_key) do update set callsign = excluded.callsign, frequency_khz = excluded.frequency_khz, " +
         "spot_time = excluded.spot_time, feeds = excluded.feeds, spotters = excluded.spotters, band = excluded.band, " +
         "mode = excluded.mode, mode_source = excluded.mode_source, mode_category = excluded.mode_category, " +
@@ -36,7 +36,7 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         "points = excluded.points, lotw = excluded.lotw, eqsl = excluded.eqsl, qrt = excluded.qrt, " +
         "operator_name = excluded.operator_name, operator_city = excluded.operator_city, " +
         "operator_region = excluded.operator_region, operator_locator = excluded.operator_locator, " +
-        "skimmers = excluded.skimmers, speed = excluded.speed, speed_unit = excluded.speed_unit, " +
+        "skimmers = excluded.skimmers, speed = excluded.speed, speed_unit = excluded.speed_unit, base_callsign = excluded.base_callsign, " +
         // F172: no answer (the member list not read yet, right after a start) keeps the archive's.
         "hamqso = coalesce(excluded.hamqso, dx_spots.hamqso), " +
         // A newer spot of the same row is one more spot of the activation (xOTA; a DX key has the time in it).
@@ -151,6 +151,40 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var rows = await connection.QueryAsync<SpotRow>(new CommandDefinition(RecentNearSql, new { FromKhz = fromKhz, ToKhz = toKhz, Since = since.UtcDateTime, Until = until.UtcDateTime }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return [.. rows.Select(r => r.ToSpot())];
+    }
+
+    /// <summary>
+    /// F247: the stations whose base callsign starts with the prefix (@Pattern is the prefix and "%"),
+    /// through dx_spots_base_callsign; the most recent row of every callsign and program, at most
+    /// <see cref="MaxSearchCandidates"/>, the exact base first, then the newest. Rows saved before the
+    /// column existed have no base callsign and are not found (no backfill, 24 h window).
+    /// </summary>
+    internal static readonly string RecentByBaseCallsignSql =
+        "select * from (select distinct on (callsign, program) base_callsign as search_base, " + Select["select ".Length..] +
+        " where base_callsign like @Pattern and spot_time between @Since and @Until order by callsign, program, spot_time desc, seq desc) t" +
+        $" order by (search_base = @Exact) desc, spottime desc, seq desc limit {MaxSearchCandidates}";
+
+    /// <summary>F247: the most candidates of a callsign search (a short prefix matches many stations).</summary>
+    internal const int MaxSearchCandidates = 200;
+
+    /// <summary>F247: the xOTA spots of a reference, through dx_spots_program_time_idx.</summary>
+    internal const string RecentOfReferenceSql =
+        $"{Select} where program in ('pota', 'sota', 'wwff') and spot_time between @Since and @Until and reference = @Reference";
+
+    public async Task<IReadOnlyList<Spot>> RecentByBaseCallsignAsync(string prefix, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+        if (!prefix.All(char.IsAsciiLetterOrDigit)) throw new ArgumentException("Only letters and digits: it goes into a LIKE pattern.", nameof(prefix));
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<SpotRow>(new CommandDefinition(RecentByBaseCallsignSql, new { Pattern = prefix + "%", Exact = prefix, Since = since.UtcDateTime, Until = until.UtcDateTime }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return [.. rows.Select(r => r.ToSpot())];
+    }
+
+    public async Task<IReadOnlyList<Spot>> RecentOfReferenceAsync(string reference, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<SpotRow>(new CommandDefinition(RecentOfReferenceSql, new { Reference = reference, Since = since.UtcDateTime, Until = until.UtcDateTime }, cancellationToken: cancellationToken)).ConfigureAwait(false);
         return [.. rows.Select(r => r.ToSpot())];
     }
 

@@ -78,6 +78,12 @@ public class GetSpotOnFrequencyTests
             return Task.FromResult<IReadOnlyList<Spot>>([.. spots.Where(s => s.FrequencyKhz >= fromKhz && s.FrequencyKhz <= toKhz && s.SpotTime >= since && s.SpotTime <= until)]);
         }
 
+        public Task<IReadOnlyList<Spot>> RecentByBaseCallsignAsync(string prefix, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Spot>> RecentOfReferenceAsync(string reference, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<SpotPage> LatestAsync(SpotFilter filter, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<SpotPage> ChangedSinceAsync(SpotFilter filter, long sinceSeq, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();

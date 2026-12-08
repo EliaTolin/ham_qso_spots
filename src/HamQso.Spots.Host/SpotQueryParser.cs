@@ -9,6 +9,16 @@ namespace HamQso.Spots.Host;
 /// <summary>The query of GET /v1/spots, checked; a string says what is wrong.</summary>
 public sealed record SpotQuery(SpotFilter Filter, int? Limit, long? SinceSeq);
 
+/// <summary>F247: the one thing GET /v1/spots/search looks for, checked.</summary>
+public abstract record SpotSearchQuery
+{
+    public sealed record ByCall(string Call) : SpotSearchQuery;
+
+    public sealed record OnFrequency(double Khz) : SpotSearchQuery;
+
+    public sealed record OfReference(string Reference) : SpotSearchQuery;
+}
+
 public static class SpotQueryParser
 {
     private static readonly Dictionary<string, SpotProgram> Programs = new(StringComparer.Ordinal)
@@ -77,6 +87,39 @@ public static class SpotQueryParser
         if (double.TryParse(query("khz").ToString(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var khz) && double.IsFinite(khz) && khz > 0) return khz;
         error = "khz must be a positive number";
         return null;
+    }
+
+    private static readonly string[] SearchParameters = ["call", "khz", "ref"];
+
+    /// <summary>
+    /// F247: exactly one of call (3 to 20 letters, digits or "/"), khz (as on-frequency)
+    /// or ref (a POTA, SOTA or WWFF reference); null with a message otherwise.
+    /// </summary>
+    public static SpotSearchQuery? ParseSearch(Func<string, StringValues> query, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        error = null;
+        var given = SearchParameters.Where(name => query(name).Count > 0).ToArray();
+        if (given.Length != 1 || query(given[0]).Count != 1)
+        {
+            error = "give exactly one of call, khz or ref";
+            return null;
+        }
+        var value = query(given[0]).ToString();
+        switch (given[0])
+        {
+            case "call" when SpotSearch.CallPrefix(value) is not null:
+                return new SpotSearchQuery.ByCall(value);
+            case "call":
+                error = $"call must be {SpotSearch.MinCallLength} to {Domain.Callsigns.Callsign.MaxLength} letters, digits or /";
+                return null;
+            case "khz":
+                return ParseFrequency(query, out error) is { } khz ? new SpotSearchQuery.OnFrequency(khz) : null;
+            default:
+                if (SpotSearch.IsReference(value)) return new SpotSearchQuery.OfReference(value);
+                error = "ref must be a POTA, SOTA or WWFF reference";
+                return null;
+        }
     }
 
     /// <summary>Repeated and comma separated values: band=20m&amp;band=40m or band=20m,40m.</summary>

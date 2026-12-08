@@ -8,6 +8,7 @@ namespace HamQso.Spots.Host;
 /// GET /v1/spots: the starting list of an app, or what changed since its last
 /// seq ({"seq", "full", "spots"}, the same shape as the MQTT news).
 /// GET /v1/spots/on-frequency: the station a frequency suggests (F88), {"spot"}.
+/// GET /v1/spots/search: what the palette finds by callsign, frequency or reference (F247), {"spots"}.
 /// Only HamQSO users: the Supabase access token as Bearer, as for the broker.
 /// </summary>
 public static class SpotsEndpoints
@@ -30,6 +31,23 @@ public static class SpotsEndpoints
             if (khz is null) return Results.BadRequest(new { error });
             var spot = await getSpot.ExecuteAsync(khz.Value, ct);
             return Results.Text(SpotJson.SerializeOnFrequency(spot), "application/json");
+        });
+
+        app.MapGet("/v1/spots/search", async (HttpContext http, ITokenValidator tokens, SearchSpots search, SpotSearchLimiter limiter, CancellationToken ct) =>
+        {
+            var user = await BearerAuth.UserAsync(http, tokens, ct);
+            if (user is null) return Results.Unauthorized();
+            if (limiter.TryAcquire(user.UserId) is { } wait) return ApiResults.RateLimited(http, wait);
+            var query = SpotQueryParser.ParseSearch(name => http.Request.Query[name], out var error);
+            if (query is null) return Results.BadRequest(new { error });
+            var spots = query switch
+            {
+                SpotSearchQuery.ByCall c => await search.ByCallAsync(c.Call, ct),
+                SpotSearchQuery.OnFrequency f => await search.OnFrequencyAsync(f.Khz, ct),
+                SpotSearchQuery.OfReference r => await search.OfReferenceAsync(r.Reference, ct),
+                _ => throw new InvalidOperationException("unknown search"),
+            };
+            return Results.Text(SpotJson.SerializeSearch(spots), "application/json");
         });
     }
 }

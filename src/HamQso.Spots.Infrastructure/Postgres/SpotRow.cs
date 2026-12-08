@@ -81,6 +81,9 @@ internal sealed record SpotRow
 
     public string? SpeedUnit { get; init; }
 
+    /// <summary>F247: written at every save (<see cref="Domain.Callsigns.Callsign.Base"/>), searched by GET /v1/spots/search; not read back.</summary>
+    public string? BaseCallsign { get; init; }
+
     public static SpotRow From(Spot s) => new()
     {
         Program = SpotJson.Name(s.Program),
@@ -118,6 +121,7 @@ internal sealed record SpotRow
         Skimmers = s.Skimmers is null ? null : JsonSerializer.Serialize(s.Skimmers, SpotJson.Options),
         Speed = s.Speed,
         SpeedUnit = s.SpeedUnit,
+        BaseCallsign = Domain.Callsigns.Callsign.Base(s.Callsign),
     };
 
     public Spot ToSpot() => new()

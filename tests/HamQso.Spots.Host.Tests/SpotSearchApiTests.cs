@@ -32,7 +32,7 @@ public sealed class SpotSearchApiTests : IDisposable
         Reference = reference,
     };
 
-    private async Task<string> ErrorOf(HttpResponseMessage response)
+    private static async Task<string> ErrorOf(HttpResponseMessage response)
     {
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         return body.RootElement.GetProperty("error").GetString()!;

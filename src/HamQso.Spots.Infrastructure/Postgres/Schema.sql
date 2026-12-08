@@ -69,3 +69,8 @@ alter table dx_spots add column if not exists hamqso boolean;
 alter table dx_spots add column if not exists skimmers jsonb;
 alter table dx_spots add column if not exists speed integer;
 alter table dx_spots add column if not exists speed_unit text;
+
+-- F247 (08/12/2026): the base callsign (Callsign.Base), written at every save, for the palette's search by the start
+-- of a callsign. Rows saved before stay null and are not found: no backfill (the search looks back 24 hours).
+alter table dx_spots add column if not exists base_callsign text;
+create index if not exists dx_spots_base_callsign on dx_spots (base_callsign text_pattern_ops, spot_time desc);

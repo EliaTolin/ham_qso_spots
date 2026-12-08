@@ -18,6 +18,11 @@ public sealed class FakeStationStore : IStationSourceStore
 
     public bool Broken { get; set; }
 
+    /// <summary>The cutoffs of the cleanups asked, in order.</summary>
+    public List<DateTimeOffset> Deletes { get; } = [];
+
+    public int PskUpserts { get; private set; }
+
     public Task<StationRows> FindAsync(IReadOnlyCollection<string> callsigns, CancellationToken cancellationToken) => Task.FromResult(new StationRows(
         Lotw.Where(l => callsigns.Contains(l.Callsign)).ToDictionary(l => l.Callsign),
         EqslAg.Where(callsigns.Contains).ToHashSet(StringComparer.Ordinal),
@@ -34,11 +39,27 @@ public sealed class FakeStationStore : IStationSourceStore
 
     public Task RecordSuccessAsync(string source, DateTimeOffset at, int? rows, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task RecordFailureAsync(string source, string message, DateTimeOffset at, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task RecordFailureAsync(string source, string message, DateTimeOffset at, CancellationToken cancellationToken) => Broken
+        ? throw new InvalidOperationException("database down")
+        : Task.CompletedTask;
 
-    public Task UpsertPskAsync(IReadOnlyList<PskLocator> locators, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task UpsertPskAsync(IReadOnlyList<PskLocator> locators, CancellationToken cancellationToken)
+    {
+        if (Broken) throw new InvalidOperationException("database down");
+        PskUpserts++;
+        return Task.CompletedTask;
+    }
 
-    public Task SavePotaAsync(PotaProfile profile, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task SavePotaAsync(PotaProfile profile, CancellationToken cancellationToken)
+    {
+        if (Broken) throw new InvalidOperationException("database down");
+        Pota.Add(profile);
+        return Task.CompletedTask;
+    }
 
-    public Task<int> DeleteOlderThanAsync(DateTimeOffset before, CancellationToken cancellationToken) => Task.FromResult(0);
+    public Task<int> DeleteOlderThanAsync(DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        Deletes.Add(before);
+        return Task.FromResult(0);
+    }
 }

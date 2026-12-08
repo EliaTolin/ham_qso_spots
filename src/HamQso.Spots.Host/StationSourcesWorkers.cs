@@ -73,7 +73,7 @@ public sealed partial class StationSourcesWorker(
 }
 
 /// <summary>F257: PSKReporter's locators, starting 0-30 s after the server (no two servers in step), then when allowed.</summary>
-public sealed class PskReporterLocatorWorker(PollPskReporter poll, TimeProvider time) : BackgroundService
+public sealed partial class PskReporterLocatorWorker(PollPskReporter poll, TimeProvider time, ILogger<PskReporterLocatorWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -82,7 +82,14 @@ public sealed class PskReporterLocatorWorker(PollPskReporter poll, TimeProvider 
             await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(0, 31)), time, stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
-                await poll.RunAsync(stoppingToken);
+                try
+                {
+                    await poll.RunAsync(stoppingToken);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    LogFailed(logger, e);
+                }
                 var wait = poll.NextCallAt - time.GetUtcNow();
                 await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.FromSeconds(1), time, stoppingToken);
             }
@@ -91,10 +98,13 @@ public sealed class PskReporterLocatorWorker(PollPskReporter poll, TimeProvider 
         {
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Stations: PSKReporter poll failed")]
+    private static partial void LogFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>F257: the POTA queue, one call every 2 s while there is something to ask, a look every 5 s when empty.</summary>
-public sealed class PotaProfileWorker(RefreshPotaProfiles refresh, TimeProvider time) : BackgroundService
+public sealed partial class PotaProfileWorker(RefreshPotaProfiles refresh, TimeProvider time, ILogger<PotaProfileWorker> logger) : BackgroundService
 {
     public static readonly TimeSpan Idle = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan BudgetPause = TimeSpan.FromMinutes(10);
@@ -105,13 +115,20 @@ public sealed class PotaProfileWorker(RefreshPotaProfiles refresh, TimeProvider 
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                var step = await refresh.StepAsync(stoppingToken);
-                var wait = step switch
+                var wait = RefreshPotaProfiles.Spacing;
+                try
                 {
-                    PotaStep.Empty => Idle,
-                    PotaStep.BudgetSpent => BudgetPause,
-                    _ => RefreshPotaProfiles.Spacing,
-                };
+                    wait = await refresh.StepAsync(stoppingToken) switch
+                    {
+                        PotaStep.Empty => Idle,
+                        PotaStep.BudgetSpent => BudgetPause,
+                        _ => RefreshPotaProfiles.Spacing,
+                    };
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    LogFailed(logger, e);
+                }
                 await Task.Delay(wait, time, stoppingToken);
             }
         }
@@ -119,4 +136,7 @@ public sealed class PotaProfileWorker(RefreshPotaProfiles refresh, TimeProvider 
         {
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Stations: POTA profile failed")]
+    private static partial void LogFailed(ILogger logger, Exception exception);
 }

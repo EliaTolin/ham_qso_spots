@@ -36,6 +36,7 @@ Port `8081` of the server (`/mqtt/*`, broker auth) and `1883` of Mosquitto (the 
 | `ForwardedHeaders` | `TrustedNetworks`: the networks whose `X-Forwarded-For` gives the client address (the last entry only). Default `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`: Traefik in the Docker network. If the server's ports are ever published outside the Docker network, or another proxy (a CDN) is put in front, set this to the exact proxy addresses, or every client would share the proxy's address limit, or could claim any address |
 | `DxSend` | `Enabled` (true; false in Development, and in Development only a node on this machine is allowed). The node users spot on through the server: `Host` (`dxfun.com`), `Port` (8000), `LoginTimeout` (15 s), `LoginFallback` (4 s), `WelcomeSilence` (2 s), `ReplyWindow` (2 s), `MaxSessions` (50, one per user; beyond it the least recently used idle session is closed, 503 `busy` only when all are sending), `IdleTimeout` (3 min) |
 | `CallsignDirectory` | `Enabled` (true; false in Development): the weekly import of the national licence registers (F154). State per register in the table `callsign_registry_runs` (`last_success_at`, `callsigns`, `last_error`) |
+| `Stations` | `Enabled` (true; false in Development): the downloads of the open station data (F257). State per source in `station_source_runs` |
 
 Options are validated at startup: a missing required value stops the server with a clear error.
 
@@ -68,6 +69,7 @@ Uptime Kuma (Aurora), monitors of type **HTTP(s) - Keyword** on `https://spot.ha
 | HamQSO_Avvisi | `"alerts":"ok"` | alerts do not reach Supabase |
 | HamQSO_Archivio | `"archive":"ok"` | Postgres down: no news (no seq) and no lists |
 | HamQSO_RBN (to add, F71) | `"rbn":"ok"` | the RBN connection is down: no coverage test spots, no "listening" skimmers (the forecast falls back to the country, the test still runs) |
+| HamQSO_Stazioni (to add, F257) | `"stations":"ok"` | LoTW, eQSL AG or PSKReporter not downloaded for too long: the app shows older data, nothing urgent |
 
 `/health` answers 200 also when Degraded, so a plain HTTP monitor would not see these. A monitor on `"status":"Healthy"` is not used: one telnet node reconnecting for a few minutes is normal and would page.
 
@@ -99,6 +101,7 @@ Then, by alarm:
 | Web users report "node unavailable" (502) when spotting | Logs: `DX node … unavailable` | DXFun down or slow: point `DxSend__Host`/`DxSend__Port` to another node that accepts user logins, redeploy |
 | `rbn: failing` for long | Logs: `RBN … connection dropped` | RBN down, or refusing `N0CALL-87` (DXLab wrote in 2025 that direct telnet logins were being closed): try from the server `telnet telnet.reversebeacon.net 7000`; if the login is refused, ask RBN (Elia) |
 | `rbn_nodes: failing` with `format changed` | `curl -A HamQSO-dev 'https://www.reversebeacon.net/cont_includes/status.php?t=skt' \| head` | The site changed the page: fix `RbnNodeListParser` (and its fixture). Until then the last good list is used and the clients see `nodes.stale: true`; skimmers not in it are at the centre of their country |
+| HamQSO_Stazioni, `stations: failing` | `select * from station_source_runs` (last_error); logs `Stations: <source> Failed (or TooFew), previous import kept` | A source down or its format changed (fix its parser and fixture); a list shorter than its minimum; PSKReporter refusing the polls |
 
 After any fix: redeploy if needed, check `/health`, run the end-to-end tests ([development.md](development.md)).
 
@@ -107,6 +110,7 @@ After any fix: redeploy if needed, check `/health`, run the end-to-end tests ([d
 - **Deploy**: merge to `main` and push; Coolify builds and restarts. Clients are disconnected for a few seconds and reconnect.
 - **Disable a telnet node**: set `Enabled: false` in `appsettings.json` (commit) or a Coolify variable `Telnet__Nodes__<index>__Enabled=false`.
 - **Callsign directory** (F154): ~1.2 million rows, about 150-200 MB with indexes; the registers are read once a week (FCC ~200 MB download, Japan 32 requests). A register that keeps failing shows in `callsign_registry_runs.last_error` and in the log (`Callsign directory: <id> failed`); its rows stay as last imported. A changed format usually means fixing that provider and its fixture.
+- **Open station data** (F257): the LoTW and eQSL AG lists whole (hundreds of thousands of rows each), PSKReporter and POTA rows kept 90 days. Watch the table sizes the first week.
 - **Archive size**: about 11,000 spots a day, 7 days ≈ 80,000 rows ≈ 20 MB; cleaned every hour. RBN activity (F71): about 300 skimmers × a few bands × 1440 minutes ≈ 1 million rows a day at most, 48 hours kept (a few hundred MB at worst; watch the disk the first week).
 - **Capacity** (load test 27/10/2026): 500 clients at once with news within 0.9 s (95th percentile); about 900 is the limit. Watch CPU and memory in Coolify before the user count gets close.
 - **.NET**: 11.0 RC in production; move to the final 11.0 when it ships (November 2026): `global.json`, `Dockerfile` images, package versions.

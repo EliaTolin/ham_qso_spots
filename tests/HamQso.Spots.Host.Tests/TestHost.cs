@@ -43,6 +43,9 @@ public sealed class TestHost : WebApplicationFactory<Program>
 
     public FakeCluster Cluster { get; } = new();
 
+    /// <summary>F257: the station tables (station_*).</summary>
+    public FakeStationStore Stations { get; } = new();
+
     public FakeRbnFeed Rbn { get; } = new();
 
     /// <summary>The skimmers' activity per minute (rbn_skimmer_activity).</summary>
@@ -86,6 +89,7 @@ public sealed class TestHost : WebApplicationFactory<Program>
             s.AddSingleton<ITokenValidator>(new FakeTokens());
             s.AddSingleton<IProfileReader>(Profiles);
             s.AddSingleton<IClusterSender>(Cluster);
+            s.AddSingleton<IStationSourceStore>(Stations);
             s.AddSingleton<IRbnFeed>(Rbn);
             s.AddSingleton<IRbnActivityStore>(RbnActivity);
             s.AddSingleton(RbnNodes);

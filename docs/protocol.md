@@ -550,9 +550,55 @@ IT-1271  POTA  Torbiere del Lavaze'  Trentino-Alto Adige, Italy  248  JN56NH  46
 
 Latitude and longitude have at most 5 decimals; a tab or a line break inside a name or a location becomes a space. An app must skip lines with fewer than ten fields and refuse a file whose header is not `HAMQSO-REFERENCES` version 1.
 
+## REST: `GET /v1/stations` (open data of a station, F257)
+
+What the open sources say about a callsign: when it last uploaded to LoTW, whether it is an eQSL Authenticity Guaranteed member, the locator PSKReporter last heard it from, and its POTA profile. The app shows it in the QSO and fills empty fields with it.
+
+```
+GET https://spot.hamqso.app/v1/stations?call=EA8%2FIU4VRB%2FP
+Authorization: Bearer <access_token>
+```
+
+- **Who**: signed-in HamQSO users only (`401` without a valid token, `403 not_allowed` for HamQRG, `403 account_required` for anonymous users).
+- **Limit**: the proxy's, 120 calls a minute per user (`429 rate_limited` with `Retry-After`).
+- **`call`**: the callsign as typed (spaces removed, uppercase, 3 to 20 characters).
+- **Which callsign each source uses**: LoTW, eQSL AG and POTA the full callsign, then the base one (`EA8/IU4VRB/P` → `IU4VRB`); PSKReporter only the full one, and only if heard in the last 30 days (a portable station is somewhere else).
+- `Cache-Control: private, max-age=3600`.
+
+```json
+{
+  "callsign": "EA8/IU4VRB/P",
+  "lotw": {"last_upload_at": "2026-12-07T15:21:03Z"},
+  "eqsl_ag": true,
+  "psk": {"locator": "IL18QI", "seen_at": "2026-11-09T12:00:00Z"},
+  "pota": {"name": "Elia", "qth": "Modena", "last_upload_at": "2026-12-01T08:00:00Z",
+           "activations": 3, "parks": 2, "hunter_parks": 40},
+  "pota_pending": false
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `lotw` | null: not a LoTW user. `last_upload_at`: the last upload in the ARRL list (a day) |
+| `eqsl_ag` | In the eQSL AG list (always true or false) |
+| `psk` | null: not heard. `locator` (4 or 6 characters) and when |
+| `pota` | null: no POTA profile (or not asked yet). `name`, `qth`, `last_upload_at` may be null; counts of activations, activated parks, hunted parks |
+| `pota_pending` | true: the POTA profile is missing or older than its refresh time and the server has queued it: ask again later (minutes) for the fresh one; do not keep this answer |
+
+| Status | Body | When |
+|---|---|---|
+| `200` | the answer above (every field present, null when a source has nothing) | |
+| `400` | `{"error": "invalid_callsign"}` | `call` missing or not a callsign |
+| `401` | empty | No token, or not a valid Supabase token |
+| `403` | `{"error": "not_allowed"}` | A token of a reader project (HamQRG) |
+| `403` | `{"error": "account_required"}` | An anonymous user |
+| `429` | `{"error": "rate_limited", "retry_after_s": N}` + `Retry-After` | Over 120 calls a minute for this user |
+
+Attribution where shown: "ARRL LoTW", "eQSL.cc", "PSKReporter", "POTA".
+
 ## CORS
 
-The HTTP API (`/v1/spots`, `/v1/spots/on-frequency`, `/v1/spots/search`, `/v1/references/catalog`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
+The HTTP API (`/v1/spots`, `/v1/spots/on-frequency`, `/v1/spots/search`, `/v1/references/catalog`, `/v1/stations`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
 
 ## Limits and attribution
 

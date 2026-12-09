@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<receptionReports currentSeconds="1796763653.55349">
+  <activeReceiver callsign="W4ACM" locator="FM27CN" frequency="21075008" region="Accomack County, Virginia" DXCC="United States" decoderSoftware="WSJT-X v2.7.0 b4f9a4" mode="FT8" rigInformation="N/A (DXLab)" />
+  <activeReceiver callsign="VK2ACX" locator="PG99sh" frequency="21076058" DXCC="Australia" decoderSoftware="IC-705/SQ6EMM" mode="FT8" rigInformation="Icom IC-705" />
+  <activeReceiver callsign="EB5R" locator="AA00" frequency="7075605" mode="FT8" />
+  <activeReceiver callsign="NOCALL" locator="JN54" frequency="7075605" mode="FT8" />
+  <activeReceiver callsign="OM5TE" frequency="3574223" mode="FT8" />
+  <receptionReport receiverCallsign="N8UO" receiverLocator="EN72UU" senderCallsign="WB5KUO" senderLocator="EM12im17" frequency="14105000" flowStartSeconds="1796763648" mode="VARAC" senderDXCC="United States" sNR="-9" />
+  <receptionReport receiverCallsign="N0PQ" receiverLocator="EN51tw38" senderCallsign="K8SRR" senderLocator="FM09uh56" frequency="14105000" flowStartSeconds="1796763500" mode="VARAC" sNR="-3" />
+  <receptionReport receiverCallsign="KO4WSU" receiverLocator="EM63QO" senderCallsign="K8SRR" senderLocator="FM09ui" frequency="14105000" flowStartSeconds="1796763600" mode="VARAC" sNR="-15" />
+  <receptionReport receiverCallsign="KO4WSU" receiverLocator="EM63QO" senderCallsign="K8SRR" senderLocator="FM09uj" frequency="14105000" flowStartSeconds="1796763550" mode="VARAC" sNR="-15" />
+  <receptionReport receiverCallsign="KO4WSU" receiverLocator="EM63QO" senderCallsign="W4ACM" senderLocator="FM27CO" frequency="14105000" flowStartSeconds="1796763000" mode="VARAC" sNR="-15" />
+  <receptionReport receiverCallsign="KO4WSU" receiverLocator="EM63QO" senderCallsign="N1XYZ" frequency="14105000" flowStartSeconds="1796763000" mode="FT8" sNR="-15" />
+</receptionReports>

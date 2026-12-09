@@ -2,7 +2,6 @@ using HamQso.Spots.Application.Catalog;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.References;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 
 namespace HamQso.Spots.Host.Tests;
 
@@ -12,14 +11,14 @@ public sealed class ReferenceCatalogWorkerTests
     [Fact]
     public async Task At_start_it_builds_the_file_and_a_failure_is_retried_at_the_next_check()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 10, 30, 3, 0, 0, TimeSpan.Zero));
+        var time = new WaitingTime(new DateTimeOffset(2026, 10, 30, 3, 0, 0, TimeSpan.Zero));
         var source = new FlakySource();
         var current = new CurrentReferenceCatalog();
         var refresh = new RefreshReferenceCatalog(source, new MemoryStore(), current, time) { MinimumCount = 1 };
         using var worker = new ReferenceCatalogWorker(refresh, time, NullLogger<ReferenceCatalogWorker>.Instance);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await WaitFor(() => source.Reads == 1);
+        await WaitFor(() => source.Reads == 1 && time.Timers == 1);
         Assert.Null(current.File);
 
         time.Advance(ReferenceCatalogWorker.CheckEvery);

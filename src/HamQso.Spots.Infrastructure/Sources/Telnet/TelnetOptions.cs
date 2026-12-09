@@ -7,7 +7,7 @@ public sealed class TelnetOptions
 {
     public const string Section = "Telnet";
 
-    /// <summary>Login callsign of the server (decided: N0CALL-87; fallback IU4VRB-1).</summary>
+    /// <summary>Login callsign of the server (N0CALL-87): never a callsign of ours (B361).</summary>
     [Required]
     public string Callsign { get; set; } = "N0CALL-87";
 

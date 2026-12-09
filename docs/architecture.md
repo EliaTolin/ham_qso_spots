@@ -152,12 +152,12 @@ GET /v1/rbn/skimmers ◄── GetListeningSkimmers (activity + LocateSkimmer + 
 
 Rule of Elia (09/12/2026): what the server sends to a service that is not ours says nothing of HamQSO or of us: no User-Agent of ours, no `appcontact`, no callsign of Elia, no hamqso.app. The only exception is **SOTA**, which asked for the app name and a callsign (B26).
 
-- **HTTP**: every client that calls outside (the spot feeds, the RBN node list, the national registers of F154, the open data of F257) has no default header and runs on `OutboundHttp.CreateHandler` (`Infrastructure/Http`): no cookies, no trace headers (`traceparent`). Only the SOTA feed adds its User-Agent.
+- **HTTP**: every client that calls outside (the spot feeds, the RBN node list, the national registers of F154, the open data of F257) has no default header and is registered with `.AsOutbound()`, which puts it on `OutboundHttp.CreateHandler` (`Infrastructure/Http`): no cookies, no trace headers (`traceparent`). Only the SOTA feed adds its User-Agent.
 - **A service that refuses requests without a User-Agent** gets `OutboundHttp.GenericUserAgent`, the one of a common browser (Chrome on Windows), never empty and never ours. Today only the MIC register of Japan (CloudFront answers 403 without a `Mozilla` agent; checked on 09/12/2026: every other source answers the same with no User-Agent).
 - **Telnet**: the spot nodes and the RBN are logged in as `N0CALL-87` (`Telnet:Callsign`, `Rbn:Callsign`), not a callsign of ours. Sending a spot logs in as the user's own callsign (`/v1/dx/spots`): the user's own data, sent by the user.
 - **MQTT** to PSKReporter (F107): no client id of ours (the library picks a random one), no account.
 - **The proxy** (`/v1/proxy`) adds nothing of the server: it forwards the user's own request, headers included. The User-Agent the app sets there (`X-HamQSO-User-Agent`, `HamQSO/<version> (<CALL>)` for Club Log, F240) is the app's choice, not the server's.
-- A Host test (`FeedClientsTests`) checks the headers and the handler of every one of these clients as the Host registers them, SOTA included.
+- A Host test (`FeedClientsTests`) checks the headers and the handler of every one of these clients as the Host registers them, SOTA included. A second one (`OutboundSourceGuardTests`) reads the source: a User-Agent, From or Referrer header, or `IU4VRB`/`hamqso.app`/`appcontact`, may only be in the allowed files (SOTA, the feed factory, `OutboundHttp`, the MIC register, the proxy), and every `AddHttpClient` is `.AsOutbound()` unless it calls only our Supabase or is the proxy.
 
 ## The proxy: nothing kept, nothing logged
 

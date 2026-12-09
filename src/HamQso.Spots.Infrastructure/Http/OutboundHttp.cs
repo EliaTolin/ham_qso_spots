@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HamQso.Spots.Infrastructure.Http;
 
@@ -22,4 +23,8 @@ public static class OutboundHttp
         AutomaticDecompression = DecompressionMethods.All,
         ActivityHeadersPropagator = null,
     };
+
+    /// <summary>Every client that calls an outside service is registered with this: the handler above.</summary>
+    public static IHttpClientBuilder AsOutbound(this IHttpClientBuilder builder) =>
+        builder.ConfigurePrimaryHttpMessageHandler(CreateHandler);
 }

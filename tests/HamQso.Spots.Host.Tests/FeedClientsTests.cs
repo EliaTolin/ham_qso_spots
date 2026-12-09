@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Infrastructure.CallsignDirectory.Registries;
 using HamQso.Spots.Infrastructure.Http;
@@ -57,9 +56,10 @@ public sealed class FeedClientsTests : IDisposable
     [Fact]
     public void SOTA_still_asks_with_the_app_name_and_the_callsign()
     {
-        var (headers, handler) = Client("SOTA");
+        var (http, handler) = Client("SOTA");
+        using var _ = http;
 
-        Assert.Equal("HamQSO/1.0 (IU4VRB; +https://hamqso.app)", headers.UserAgent.ToString());
+        Assert.Equal("HamQSO/1.0 (IU4VRB; +https://hamqso.app)", http.DefaultRequestHeaders.UserAgent.ToString());
         Assert.False(handler.UseCookies);
         Assert.Null(handler.ActivityHeadersPropagator);
     }
@@ -68,7 +68,9 @@ public sealed class FeedClientsTests : IDisposable
     [MemberData(nameof(Anonymous))]
     public void The_other_sources_are_asked_with_nothing_that_says_HamQSO_or_us(string name)
     {
-        var (headers, handler) = Client(name);
+        var (http, handler) = Client(name);
+        using var _ = http;
+        var headers = http.DefaultRequestHeaders;
 
         Assert.Empty(headers.UserAgent);
         Assert.Null(headers.From);
@@ -94,14 +96,15 @@ public sealed class FeedClientsTests : IDisposable
     }
 
     /// <summary>
-    /// The default headers of the named client and its socket handler. A name the Host does not register gets the
-    /// factory's default handler, which keeps cookies: the cookie check fails, so a wrong name cannot pass.
+    /// The named client (the caller disposes it) and its socket handler, which stays the factory's (pooled, not
+    /// disposed here). A name the Host does not register gets the factory's default handler, which keeps cookies: the
+    /// cookie check fails, so a wrong name cannot pass.
     /// </summary>
-    private (HttpRequestHeaders Headers, SocketsHttpHandler Handler) Client(string name)
+    private (HttpClient Http, SocketsHttpHandler Handler) Client(string name)
     {
         var http = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(name);
         HttpMessageHandler? handler = host.Services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(name);
         while (handler is DelegatingHandler delegating) handler = delegating.InnerHandler;
-        return (http.DefaultRequestHeaders, Assert.IsType<SocketsHttpHandler>(handler));
+        return (http, Assert.IsType<SocketsHttpHandler>(handler));
     }
 }

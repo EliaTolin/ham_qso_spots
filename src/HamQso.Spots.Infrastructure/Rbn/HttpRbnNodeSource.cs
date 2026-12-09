@@ -10,7 +10,7 @@ public sealed class HttpRbnNodeSource(HttpClient http, IOptions<RbnOptions> opti
     public const int MaxBytes = 4 * 1024 * 1024;
 
     /// <summary>The timeout of the client (no User-Agent, no cookies: B361).</summary>
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(10);
 
     public async Task<RbnNodeList> FetchAsync(CancellationToken cancellationToken)
     {

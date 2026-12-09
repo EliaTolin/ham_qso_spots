@@ -26,7 +26,7 @@ Port `8081` of the server (`/mqtt/*`, broker auth) and `1883` of Mosquitto (the 
 |---|---|
 | `Server` | `PublicPort` (8080), `InternalPort` (8081) |
 | `ConnectionStrings:Spots` | Postgres connection |
-| `Telnet` | `Callsign` (`N0CALL-87`; fallback `IU4VRB-1` if nodes refuse it), `Backlog` (50), `IdleTimeout` (5 min), `ConnectTimeout` (10 s), `LoginFallback` (4 s), `BacklogDelay` (2 s), `MaxBackoff` (2 min), `Nodes[]` (`Name`, `Host`, `Port`, `Enabled`) |
+| `Telnet` | `Callsign` (`N0CALL-87`; never a callsign of ours, B361: if nodes refuse it, another generic login), `Backlog` (50), `IdleTimeout` (5 min), `ConnectTimeout` (10 s), `LoginFallback` (4 s), `BacklogDelay` (2 s), `MaxBackoff` (2 min), `Nodes[]` (`Name`, `Host`, `Port`, `Enabled`) |
 | `Feeds:<name>` | `HamQTH`, `DXSummit`, `POTA`, `SOTA`, `WWFF`: `Enabled` (true), `Interval` (SOTA at least `00:01:00`: a shorter one stops the server at start) |
 | `Mqtt` | `Host`, `Port` (1883), `ClientId`, `Username` (`ingestor`), `Password` |
 | `Supabase` | `Url`, `SecretKey` (alerts, and reading the callsign of a profile for `/v1/dx/spots`; when missing the server still starts, with both off and a warning at start: `Alerts OFF`, `Spot sending OFF`), `AlertsFunction` (`alert_spots`), `ReaderUrls` (projects whose users may only read: HamQRG) |
@@ -97,10 +97,10 @@ Then, by alarm:
 | HamQSO_Cluster, `broker: failing` | Logs of `mosquitto` | Mosquitto restarting (configuration), wrong `MQTT_INGESTOR_PASSWORD` |
 | HamQSO_Avvisi, `alerts: failing` | Supabase dashboard → Edge Functions → `alert_spots` logs | Secret key rotated or wrong, function not deployed, Supabase incident |
 | HamQSO_Archivio, `archive: failing` | Logs of `postgres` and `server` | Postgres down, disk full, password changed only in Coolify |
-| A source failing for long (`/health` Degraded) | Logs: `Source <name> failing` | Node down or refusing `N0CALL-87`, API changed; the others go on, nothing urgent |
+| A source failing for long (`/health` Degraded) | Logs: `Source <name> failing` | Node down or refusing `N0CALL-87`, API changed, or (since B361) the service refusing requests without a User-Agent: check with `curl -H 'User-Agent:' <url>`; if so, give that client `OutboundHttp.GenericUserAgent` (as the MIC register of Japan), never a User-Agent of ours. The others go on, nothing urgent |
 | Web users report "node unavailable" (502) when spotting | Logs: `DX node … unavailable` | DXFun down or slow: point `DxSend__Host`/`DxSend__Port` to another node that accepts user logins, redeploy |
 | `rbn: failing` for long | Logs: `RBN … connection dropped` | RBN down, or refusing `N0CALL-87` (DXLab wrote in 2025 that direct telnet logins were being closed): try from the server `telnet telnet.reversebeacon.net 7000`; if the login is refused, ask RBN (Elia) |
-| `rbn_nodes: failing` with `format changed` | `curl -A HamQSO-dev 'https://www.reversebeacon.net/cont_includes/status.php?t=skt' \| head` | The site changed the page: fix `RbnNodeListParser` (and its fixture). Until then the last good list is used and the clients see `nodes.stale: true`; skimmers not in it are at the centre of their country |
+| `rbn_nodes: failing` with `format changed` | `curl -H 'User-Agent:' 'https://www.reversebeacon.net/cont_includes/status.php?t=skt' \| head` (no User-Agent, as the server asks) | The site changed the page: fix `RbnNodeListParser` (and its fixture). Until then the last good list is used and the clients see `nodes.stale: true`; skimmers not in it are at the centre of their country |
 | HamQSO_Stazioni, `stations: failing` | `select * from station_source_runs` (last_error); logs `Stations: <source> Failed (or TooFew), previous import kept` | A source down or its format changed (fix its parser and fixture); a list shorter than its minimum; PSKReporter refusing the polls |
 
 After any fix: redeploy if needed, check `/health`, run the end-to-end tests ([development.md](development.md)).
@@ -108,6 +108,7 @@ After any fix: redeploy if needed, check `/health`, run the end-to-end tests ([d
 ## Routine
 
 - **Deploy**: merge to `main` and push; Coolify builds and restarts. Clients are disconnected for a few seconds and reconnect.
+- **Outside services see nothing of HamQSO** (B361, rule of Elia): no User-Agent of ours, no `appcontact`, no callsign of ours, no hamqso.app; only SOTA gets `HamQSO/1.0 (IU4VRB; +https://hamqso.app)`, as it asked. Never set `Telnet__Callsign` or `Rbn__Callsign` to a callsign of ours. Details in [architecture.md](architecture.md#outside-services-nothing-that-says-hamqso-b361).
 - **Disable a telnet node**: set `Enabled: false` in `appsettings.json` (commit) or a Coolify variable `Telnet__Nodes__<index>__Enabled=false`.
 - **Callsign directory** (F154): ~1.2 million rows, about 150-200 MB with indexes; the registers are read once a week (FCC ~200 MB download, Japan 32 requests). A register that keeps failing shows in `callsign_registry_runs.last_error` and in the log (`Callsign directory: <id> failed`); its rows stay as last imported. A changed format usually means fixing that provider and its fixture.
 - **Open station data** (F257): the LoTW and eQSL AG lists whole (hundreds of thousands of rows each), PSKReporter and POTA rows kept 90 days. Watch the table sizes the first week.

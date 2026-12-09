@@ -50,7 +50,7 @@ Every source implements `ISpotSource` and does not know the others; the Host sta
 | SOTA | `https://api-db2.sota.org.uk/api/spots/epoch` every interval; the list `https://api-db2.sota.org.uk/api/spots/50/all/all` only when the epoch differs from the one of the last list read (SOTA's rule). `TEST` spots dropped; a `QRT` spot is kept with `qrt: true` (at 0 kHz when it has no frequency, as SOTAwatch often sends it) and never alerted (B29) | 1 min (the minimum: a shorter interval stops the server at start) |
 | WWFF | `https://spots.wwff.co/static/spots.json`; spots with `QRT` in the remarks dropped (`QrtComment`) | 1 min |
 
-Every HTTP request carries the User-Agent `HamQSO/1.0 (IU4VRB; +https://hamqso.app)` (SOTA asks for the app name and a callsign). A feed with an epoch (`IPolledFeed.EpochUrl`, today only SOTA) reports ok when the epoch is unchanged and sends no batch; when the epoch does not answer the list is not asked and the feed reports failing.
+Only SOTA gets the User-Agent `HamQSO/1.0 (IU4VRB; +https://hamqso.app)`: it asked for the app name and a callsign (B26; `SotaFeed.AppUserAgent`, the feed's `IPolledFeed.UserAgent`). Every other feed asks with no User-Agent and nothing else that says HamQSO or us (B361, see [Outside services](#outside-services-nothing-that-says-hamqso-b361)). A feed with an epoch (`IPolledFeed.EpochUrl`, today only SOTA) reports ok when the epoch is unchanged and sends no batch; when the epoch does not answer the list is not asked and the feed reports failing.
 
 Telnet nodes enabled in production: DXFun (EA4RCH-5), IZ8MBW-6; IK5PWJ-6 removed on 01/12/2026 (always failing on the server); DA0BCC-7 (disabled on 30/10/2026: always failing on the server), EA4URE-2 and PI4CC are configured but disabled (spares). Nodes and intervals are configuration, not code.
 
@@ -146,7 +146,18 @@ GET /v1/rbn/skimmers ◄── GetListeningSkimmers (activity + LocateSkimmer + 
 - **Position of a skimmer** (`Domain/Rbn/SkimmerPosition`, the only place of the rule): the centre of the valid 6-character locator of its node, else the centre of its DXCC entity (`Data/dxcc_centers.json`, from the app's cty.csv via the site's `data/dxcc.json`, `scripts/build_dxcc_centers.py`); two decimals. DXCC and continent come from the call (`Dxcc`), not from the node list (RBN's own entity ids are not ADIF).
 - `WatchRbn`: keeps the lines whose base call equals the asked one (`Callsign.Base`, the app's `baseCallsign`, tested on the shared `base_callsign_cases.json`), at most 2 streams per user, and for anonymous users (free to create) 4 per client address and 300 on the server; for v2 it describes each spot (`RbnSpotEvent`) with the skimmer's position.
 - The stream endpoint: v1 signed-in users only, v2 anonymous users too (RBN spots are public and the call is in the path); token in the `Authorization` header only (a token in the URL would end up in logs and histories), a `: ping` every 15 s, at most 15 minutes per stream, v2 adds `event: status` when the feed changes state. Logged: user, callsign, version, number of lines, why it ended.
-- RBN terms: no written terms for the telnet or the data; Elia writes to RBN for an app that is paid (F71 note, "Fonti dei dati" 4). The node list is read at most every 30 minutes, with the server's User-Agent.
+- RBN terms: no written terms for the telnet or the data; Elia writes to RBN for an app that is paid (F71 note, "Fonti dei dati" 4). The node list is read at most every 30 minutes, with no User-Agent (B361).
+
+## Outside services: nothing that says HamQSO (B361)
+
+Rule of Elia (09/12/2026): what the server sends to a service that is not ours says nothing of HamQSO or of us: no User-Agent of ours, no `appcontact`, no callsign of Elia, no hamqso.app. The only exception is **SOTA**, which asked for the app name and a callsign (B26).
+
+- **HTTP**: every client that calls outside (the spot feeds, the RBN node list, the national registers of F154, the open data of F257) has no default header and runs on `OutboundHttp.CreateHandler` (`Infrastructure/Http`): no cookies, no trace headers (`traceparent`). Only the SOTA feed adds its User-Agent.
+- **A service that refuses requests without a User-Agent** gets `OutboundHttp.GenericUserAgent`, the one of a common browser (Chrome on Windows), never empty and never ours. Today only the MIC register of Japan (CloudFront answers 403 without a `Mozilla` agent; checked on 09/12/2026: every other source answers the same with no User-Agent).
+- **Telnet**: the spot nodes and the RBN are logged in as `N0CALL-87` (`Telnet:Callsign`, `Rbn:Callsign`), not a callsign of ours. Sending a spot logs in as the user's own callsign (`/v1/dx/spots`): the user's own data, sent by the user.
+- **MQTT** to PSKReporter (F107): no client id of ours (the library picks a random one), no account.
+- **The proxy** (`/v1/proxy`) adds nothing of the server: it forwards the user's own request, headers included. The User-Agent the app sets there (`X-HamQSO-User-Agent`, `HamQSO/<version> (<CALL>)` for Club Log, F240) is the app's choice, not the server's.
+- A Host test (`FeedClientsTests`) checks the headers and the handler of every one of these clients as the Host registers them, SOTA included.
 
 ## The proxy: nothing kept, nothing logged
 
@@ -201,7 +212,7 @@ Not used (Elia, 21/11/2026): Canada (commercial reuse needs permission), Austria
 
 ## Open data of the stations (F257)
 
-Four public sources, kept in Postgres and served by `GET /v1/stations` ([protocol.md](protocol.md)). The requests carry no header at all (own `HttpClient`, no User-Agent, no `appcontact`): nothing says HamQSO (Elia). Rules in `Domain/StationSources` (`StationRules.cs`), use cases in `Application/StationSources`, downloads, parsers and the store in `Infrastructure/StationSources`.
+Four public sources, kept in Postgres and served by `GET /v1/stations` ([protocol.md](protocol.md)). The requests carry no header at all (own `HttpClient`, no User-Agent, no `appcontact`): nothing says HamQSO (Elia; the same rule as every outside call, B361). Rules in `Domain/StationSources` (`StationRules.cs`), use cases in `Application/StationSources`, downloads, parsers and the store in `Infrastructure/StationSources`.
 
 | Source | Table | How | When |
 |---|---|---|---|

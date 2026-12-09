@@ -3,7 +3,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using HamQso.Spots.Domain.CallsignDirectory;
-using HamQso.Spots.Infrastructure.Sources;
+using HamQso.Spots.Infrastructure.Http;
 
 namespace HamQso.Spots.Infrastructure.CallsignDirectory.Registries;
 
@@ -14,7 +14,8 @@ namespace HamQso.Spots.Infrastructure.CallsignDirectory.Registries;
 /// A row gives the callsign (in the name, between the last full-width brackets), the holder's name (masked with ＊ for
 /// persons: only clubs and companies are named) and the station location (prefecture + city). It has no licence
 /// number nor expiry: those are only in the detail rows, 500 per request. CloudFront refuses user agents that do not
-/// start with <c>Mozilla</c>, so the requests send <see cref="UserAgent"/>, which still names HamQSO.
+/// start with <c>Mozilla</c> (no User-Agent: 403), so the requests send <see cref="UserAgent"/>, a common browser's, which
+/// says nothing of HamQSO (B361).
 /// <para>
 /// The terms require this notice wherever the data is shown: 「このサービスは、総務省 電波利用ポータルのWeb-API
 /// 機能を利用して取得した情報をもとに作成しているが、サービスの内容は総務省によって保証されたものではない」.
@@ -25,8 +26,8 @@ public sealed class MicRegistryProvider(HttpClient http) : CallsignRegistryProvi
     /// <summary>Rows per page of <c>DC=3</c>.</summary>
     public const int PageSize = 10_000;
 
-    /// <summary>The HamQSO user agent behind a <c>Mozilla/5.0</c> token, the only kind CloudFront lets through.</summary>
-    public const string UserAgent = "Mozilla/5.0 " + SpotSourceFactory.UserAgent;
+    /// <summary>A <c>Mozilla/5.0</c> user agent, the only kind CloudFront lets through: the generic one (B361).</summary>
+    public const string UserAgent = OutboundHttp.GenericUserAgent;
 
     public override string Id => "mic";
 

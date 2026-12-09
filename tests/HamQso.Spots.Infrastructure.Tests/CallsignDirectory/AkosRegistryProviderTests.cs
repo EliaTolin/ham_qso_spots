@@ -43,7 +43,8 @@ public sealed class AkosRegistryProviderTests : IDisposable
         Assert.Equal(["S50A", "S50AC", "S50AK", "S50LC"], rows.Select(r => r.Callsign));
         var request = Assert.Single(server.Requests);
         Assert.Equal("https://www.akos-rs.si/?type=1452982642&o=Radioamaterji&no_cache=1&e=json", request.RequestUri!.AbsoluteUri);
-        Assert.Contains("HamQSO", http.DefaultRequestHeaders.UserAgent.ToString(), StringComparison.Ordinal);
+        Assert.Empty(request.Headers.UserAgent);
+        Assert.Empty(http.DefaultRequestHeaders.UserAgent);
         Assert.Equal(("akos", 2_400), (new AkosRegistryProvider(http).Id, new AkosRegistryProvider(http).MinimumEntries));
     }
 

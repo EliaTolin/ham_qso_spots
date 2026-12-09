@@ -59,13 +59,14 @@ public sealed class FccRegistryProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task The_dump_is_downloaded_once_with_the_hamqso_user_agent()
+    public async Task The_dump_is_downloaded_once_with_no_user_agent()
     {
         await ReadAsync();
 
         var request = Assert.Single(server.Requests);
         Assert.Equal(FccRegistryProvider.Url, request.RequestUri);
-        Assert.Contains("HamQSO", http.DefaultRequestHeaders.UserAgent.ToString(), StringComparison.Ordinal);
+        Assert.Empty(request.Headers.UserAgent);
+        Assert.Empty(http.DefaultRequestHeaders.UserAgent);
         Assert.Equal(("fcc", 500_000), (new FccRegistryProvider(http).Id, new FccRegistryProvider(http).MinimumEntries));
     }
 

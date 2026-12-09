@@ -17,6 +17,7 @@ using HamQso.Spots.Infrastructure.Alerts;
 using HamQso.Spots.Infrastructure.Auth;
 using HamQso.Spots.Infrastructure.CallsignDirectory;
 using HamQso.Spots.Infrastructure.CallsignDirectory.Registries;
+using HamQso.Spots.Infrastructure.Http;
 using HamQso.Spots.Infrastructure.Catalog;
 using HamQso.Spots.Infrastructure.Mqtt;
 using HamQso.Spots.Infrastructure.Postgres;
@@ -104,7 +105,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<PostgresRbnStore>();
         services.AddSingleton<IRbnNodeStore>(sp => sp.GetRequiredService<PostgresRbnStore>());
         services.AddSingleton<IRbnActivityStore>(sp => sp.GetRequiredService<PostgresRbnStore>());
-        services.AddHttpClient<IRbnNodeSource, HttpRbnNodeSource>(SpotSourceFactory.ConfigureClient);
+        services.AddHttpClient<IRbnNodeSource, HttpRbnNodeSource>(c => c.Timeout = HttpRbnNodeSource.Timeout)
+            .ConfigurePrimaryHttpMessageHandler(OutboundHttp.CreateHandler);
         services.AddSingleton<RefreshRbnNodes>();
         services.AddSingleton<RecordSkimmerActivity>();
         services.AddSingleton<GetListeningSkimmers>();
@@ -120,7 +122,8 @@ public static class ServiceCollectionExtensions
 
         foreach (var (feed, _, _) in SpotSourceFactory.Feeds)
         {
-            services.AddHttpClient(feed.Name, SpotSourceFactory.ConfigureClient);
+            services.AddHttpClient(feed.Name, c => SpotSourceFactory.ConfigureClient(feed, c))
+                .ConfigurePrimaryHttpMessageHandler(OutboundHttp.CreateHandler);
         }
         services.AddSingleton<IEnumerable<ISpotSource>>(sp =>
         {
@@ -203,7 +206,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<StationLookupLimiter>();
         if (!configuration.GetValue("Stations:Enabled", false)) return;
         services.AddHttpClient<IStationSourceFeeds, StationSourceFeeds>(StationSourceFeeds.Configure)
-            .ConfigurePrimaryHttpMessageHandler(StationSourceFeeds.CreateHandler)
+            .ConfigurePrimaryHttpMessageHandler(OutboundHttp.CreateHandler)
             .RemoveAllLoggers();
         services.AddSingleton<RefreshStationLists>();
         services.AddSingleton<PollPskReporter>();
@@ -217,7 +220,8 @@ public static class ServiceCollectionExtensions
     private static void AddRegistry<TProvider>(IServiceCollection services)
         where TProvider : CallsignRegistryProvider
     {
-        services.AddHttpClient<TProvider>(CallsignRegistryProvider.ConfigureClient);
+        services.AddHttpClient<TProvider>(CallsignRegistryProvider.ConfigureClient)
+            .ConfigurePrimaryHttpMessageHandler(OutboundHttp.CreateHandler);
         services.AddSingleton<ICallsignRegistryProvider>(sp => sp.GetRequiredService<TProvider>());
     }
 

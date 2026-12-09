@@ -55,7 +55,7 @@ public sealed class StationSourceFeedsTests : IDisposable
     [Fact]
     public void The_handler_sends_no_trace_headers_and_no_cookies()
     {
-        using var handler = StationSourceFeeds.CreateHandler();
+        using var handler = HamQso.Spots.Infrastructure.Http.OutboundHttp.CreateHandler();
         Assert.Null(handler.ActivityHeadersPropagator);
         Assert.False(handler.UseCookies);
     }

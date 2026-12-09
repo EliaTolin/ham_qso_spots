@@ -11,8 +11,7 @@ var cache = Environment.GetEnvironmentVariable("HAMQSO_CALIBRATION_CACHE")
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Caches", "hamqso-f71-calibration");
 var options = Args.Parse(args);
 using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-// Generic, never an email or a callsign (Elia's rule for the calls made while developing).
-http.DefaultRequestHeaders.UserAgent.ParseAdd("HamQSO-dev");
+// No User-Agent: nothing that says HamQSO or us (B361).
 
 foreach (var day in options.Days) await Download.DayAsync(http, cache, day);
 var catalog = new RbnNodeCatalog();

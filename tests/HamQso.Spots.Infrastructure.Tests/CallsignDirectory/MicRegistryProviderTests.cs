@@ -60,15 +60,16 @@ public sealed class MicRegistryProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Requests_carry_a_mozilla_user_agent_that_names_hamqso()
+    public async Task Requests_carry_a_generic_browser_user_agent_that_says_nothing_of_hamqso()
     {
         ServePages();
 
         await ReadAsync();
 
         var agent = server.Requests[0].Headers.UserAgent.ToString();
-        Assert.StartsWith("Mozilla/5.0", agent, StringComparison.Ordinal);
-        Assert.Contains("HamQSO", agent, StringComparison.Ordinal);
+        Assert.Equal(HamQso.Spots.Infrastructure.Http.OutboundHttp.GenericUserAgent, agent);
+        Assert.DoesNotContain("HamQSO", agent, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("IU4VRB", agent, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(("mic", 180_000), (Provider().Id, Provider().MinimumEntries));
     }
 

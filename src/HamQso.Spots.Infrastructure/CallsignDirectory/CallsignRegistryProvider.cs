@@ -7,7 +7,7 @@ using HamQso.Spots.Domain.CallsignDirectory;
 namespace HamQso.Spots.Infrastructure.CallsignDirectory;
 
 /// <summary>
-/// F154: what every register provider shares: the HTTP client (HamQSO user agent, long timeout for the big files),
+/// F154: what every register provider shares: the HTTP client (no User-Agent, B361; long timeout for the big files),
 /// downloads to a temporary file deleted on close (the FCC zip is ~200 MB: never in memory), zip members and text
 /// lines in the register's encoding. A provider only knows its URL and its format.
 /// </summary>
@@ -27,7 +27,6 @@ public abstract class CallsignRegistryProvider(HttpClient http) : ICallsignRegis
     public static void ConfigureClient(HttpClient client)
     {
         ArgumentNullException.ThrowIfNull(client);
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(Sources.SpotSourceFactory.UserAgent);
         client.Timeout = TimeSpan.FromMinutes(15);
     }
 

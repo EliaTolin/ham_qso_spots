@@ -11,7 +11,12 @@ namespace HamQso.Spots.Infrastructure.Sources.Http;
 /// </summary>
 public sealed class SotaFeed : IPolledFeed
 {
+    /// <summary>SOTA asks for the app name and a callsign (B26): the only source that gets them (B361).</summary>
+    public const string AppUserAgent = "HamQSO/1.0 (IU4VRB; +https://hamqso.app)";
+
     public string Name => "SOTA";
+
+    public string? UserAgent => AppUserAgent;
 
     public Uri Url { get; } = new("https://api-db2.sota.org.uk/api/spots/50/all/all");
 

@@ -11,9 +11,6 @@ namespace HamQso.Spots.Infrastructure.Sources;
 /// </summary>
 public static class SpotSourceFactory
 {
-    /// <summary>Sent with every HTTP request: SOTA asks for the app name and a callsign (B26).</summary>
-    public const string UserAgent = "HamQSO/1.0 (IU4VRB; +https://hamqso.app)";
-
     /// <summary>
     /// Every HTTP feed with its default interval and the shortest one the
     /// configuration may set (HamQTH asks for at least 15 s; SOTA for at most
@@ -28,11 +25,12 @@ public static class SpotSourceFactory
         (new WwffFeed(), TimeSpan.FromMinutes(1), TimeSpan.Zero),
     ];
 
-    /// <summary>How every feed's <see cref="HttpClient"/> asks.</summary>
-    public static void ConfigureClient(HttpClient client)
+    /// <summary>How the <see cref="HttpClient"/> of <paramref name="feed"/> asks: its own User-Agent only if it asks for one (SOTA, B361).</summary>
+    public static void ConfigureClient(IPolledFeed feed, HttpClient client)
     {
+        ArgumentNullException.ThrowIfNull(feed);
         ArgumentNullException.ThrowIfNull(client);
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+        if (feed.UserAgent is { } agent) client.DefaultRequestHeaders.UserAgent.ParseAdd(agent);
         client.Timeout = TimeSpan.FromSeconds(10);
     }
 

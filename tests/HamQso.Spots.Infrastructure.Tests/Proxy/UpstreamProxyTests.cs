@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Infrastructure.Http;
 using HamQso.Spots.Infrastructure.Proxy;
 using Microsoft.Extensions.Options;
 
@@ -152,15 +153,16 @@ public sealed class UpstreamProxyTests : IDisposable
     }
 
     // F240, tests 20-24: the user agent of the web app (Club Log wants program and station in it).
+    // B369 (Elia): the app name does not go out; the station (the user's callsign) does, after a generic client.
     [Theory]
-    [InlineData("HamQSO/0.1.30 (IU2ABC)")]
-    [InlineData("HamQSO/0.1.30+37 (IU2ABC/P)")]
-    public async Task F240_20_a_valid_X_HamQSO_User_Agent_becomes_the_User_Agent(string agent)
+    [InlineData("HamQSO/0.1.30 (IU2ABC)", "IU2ABC")]
+    [InlineData("HamQSO/0.1.30+37 (IU2ABC/P)", "IU2ABC/P")]
+    public async Task F240_20_a_valid_X_HamQSO_User_Agent_becomes_a_generic_User_Agent_with_the_users_callsign(string agent, string call)
     {
         await Send(Call(headers: new() { ["User-Agent"] = "Mozilla/5.0", ["X-HamQSO-User-Agent"] = agent }));
 
         var request = Assert.Single(service.Requests);
-        Assert.Equal(agent, request.Headers["User-Agent"]);
+        Assert.Equal($"{OutboundHttp.GenericUserAgent} ({call})", request.Headers["User-Agent"]);
         // 22: the header itself never goes out.
         Assert.False(request.Headers.ContainsKey("X-HamQSO-User-Agent"));
     }
@@ -188,7 +190,23 @@ public sealed class UpstreamProxyTests : IDisposable
 
         var request = Assert.Single(service.Requests);
         Assert.Equal(("DELETE", "https://service.example/api/v1/qso/123"), (request.Method, request.Url));
-        Assert.Equal("HamQSO/0.1.30 (IU2ABC)", request.Headers["User-Agent"]);
+        Assert.Equal($"{OutboundHttp.GenericUserAgent} (IU2ABC)", request.Headers["User-Agent"]);
+    }
+
+    [Fact]
+    public async Task B369_Club_Log_gets_neither_the_app_name_nor_our_domain_nor_our_callsign()
+    {
+        await Send(Call("POST", "api/v1/qso", headers: new() { ["Authorization"] = "Bearer t", ["User-Agent"] = "Mozilla/5.0", ["X-HamQSO-User-Agent"] = "HamQSO/0.1.30 (IU2ABC)" }, body: [1], type: "application/json"));
+
+        var request = Assert.Single(service.Requests);
+        foreach (var value in request.Headers.Values)
+        {
+            foreach (var ours in new[] { "hamqso", "IU4VRB" })
+            {
+                Assert.DoesNotContain(ours, value, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        Assert.EndsWith("(IU2ABC)", request.Headers["User-Agent"], StringComparison.Ordinal);
     }
 
     [Fact]

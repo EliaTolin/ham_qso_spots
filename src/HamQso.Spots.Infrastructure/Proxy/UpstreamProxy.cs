@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Infrastructure.Http;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.Spots.Infrastructure.Proxy;
@@ -13,8 +14,9 @@ namespace HamQso.Spots.Infrastructure.Proxy;
 /// status, Content-Type and body come back. Redirects are followed only on the
 /// service's own host, at most <see cref="MaxRedirects"/>. Nothing of the call
 /// is logged here (the HttpClient has no loggers, see the Host).
-/// The web app cannot set User-Agent: it sends <see cref="AppUserAgentHeader"/>,
-/// which goes out as User-Agent and never as itself (F240, Club Log).
+/// The web app cannot set User-Agent: it sends <see cref="AppUserAgentHeader"/>, never forwarded as itself
+/// (F240, Club Log wants program and station). B369 (Elia): the app name stays here; the service gets
+/// <see cref="OutboundHttp.GenericUserAgent"/> followed by the user's callsign.
 /// </summary>
 public sealed partial class UpstreamProxy(HttpClient http, ProxyAllowlist allowlist, IOptions<ProxyOptions> options) : IUpstreamProxy
 {
@@ -26,10 +28,10 @@ public sealed partial class UpstreamProxy(HttpClient http, ProxyAllowlist allowl
     /// <summary>The request headers that go to the service, besides the body's Content-Type.</summary>
     public static readonly IReadOnlyList<string> ForwardedHeaders = ["Accept", "Authorization", "User-Agent"];
 
-    /// <summary>The user agent of the web app, "HamQSO/&lt;version&gt; (&lt;CALL&gt;)": the User-Agent of the call.</summary>
+    /// <summary>The user agent of the web app, "HamQSO/&lt;version&gt; (&lt;CALL&gt;)": only the callsign goes out.</summary>
     public const string AppUserAgentHeader = "X-HamQSO-User-Agent";
 
-    [GeneratedRegex(@"^HamQSO/[0-9.+A-Za-z-]+ \([A-Z0-9/]{3,15}\)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^HamQSO/[0-9.+A-Za-z-]+ \((?<call>[A-Z0-9/]{3,15})\)$", RegexOptions.CultureInvariant)]
     private static partial Regex AppUserAgent();
 
     public bool Knows(string service) => allowlist.BaseOf(service) is not null;
@@ -39,7 +41,12 @@ public sealed partial class UpstreamProxy(HttpClient http, ProxyAllowlist allowl
         ArgumentNullException.ThrowIfNull(request);
         if (allowlist.BaseOf(request.Service) is not { } service) return ProxyReply.Failed(ProxyOutcome.UnknownService);
         if (UpstreamUri.Build(service, request.Path, request.Query) is not { } uri) return ProxyReply.Failed(ProxyOutcome.BadPath);
-        if (request.Headers.TryGetValue(AppUserAgentHeader, out var agent) && !AppUserAgent().IsMatch(agent)) return ProxyReply.Failed(ProxyOutcome.BadUserAgent);
+        string? agent = null;
+        if (request.Headers.TryGetValue(AppUserAgentHeader, out var app))
+        {
+            if (AppUserAgent().Match(app) is not { Success: true } match) return ProxyReply.Failed(ProxyOutcome.BadUserAgent);
+            agent = StationUserAgent(match.Groups["call"].Value);
+        }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.Value.Timeout);
@@ -49,7 +56,7 @@ public sealed partial class UpstreamProxy(HttpClient http, ProxyAllowlist allowl
         {
             for (var redirects = 0; ; redirects++)
             {
-                using var message = Message(method, uri, request, body);
+                using var message = Message(method, uri, request, agent, body);
                 using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
                 if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location)
                 {
@@ -83,14 +90,18 @@ public sealed partial class UpstreamProxy(HttpClient http, ProxyAllowlist allowl
 
     private static bool IsRedirect(HttpStatusCode status) => (int)status is >= 300 and < 400 and not 304;
 
-    private static HttpRequestMessage Message(HttpMethod method, Uri uri, ProxyCall request, byte[]? body)
+    /// <summary>B369: a common client followed by the station, never the app name, our domain or our callsign.</summary>
+    private static string StationUserAgent(string call) => $"{OutboundHttp.GenericUserAgent} ({call})";
+
+    /// <summary>The request to the service; <c>agent</c> is the User-Agent in place of the client's one (Club Log), or null.</summary>
+    private static HttpRequestMessage Message(HttpMethod method, Uri uri, ProxyCall request, string? agent, byte[]? body)
     {
         var message = new HttpRequestMessage(method, uri);
         foreach (var name in ForwardedHeaders)
         {
             if (request.Headers.TryGetValue(name, out var value)) message.Headers.TryAddWithoutValidation(name, value);
         }
-        if (request.Headers.TryGetValue(AppUserAgentHeader, out var agent))
+        if (agent is not null)
         {
             message.Headers.UserAgent.Clear();
             message.Headers.TryAddWithoutValidation("User-Agent", agent);

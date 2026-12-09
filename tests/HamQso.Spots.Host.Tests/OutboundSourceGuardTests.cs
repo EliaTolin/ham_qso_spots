@@ -16,8 +16,8 @@ public sealed partial class OutboundSourceGuardTests
         "SotaFeed.cs", "SpotSourceFactory.cs", "OutboundHttp.cs", "MicRegistryProvider.cs", "UpstreamProxy.cs",
     ];
 
-    /// <summary>Clients that only call our own Supabase, or the proxy (the user's own requests).</summary>
-    private static readonly string[] InternalClients = ["Supabase", "UpstreamProxy"];
+    /// <summary>Clients that only call our own Supabase. The proxy is outbound too (B369: no traceparent).</summary>
+    private static readonly string[] InternalClients = ["Supabase"];
 
     [GeneratedRegex(@"""User-Agent""|\.UserAgent\.|Headers\.From\b|Referrer|IU4VRB|hamqso\.app|appcontact", RegexOptions.IgnoreCase)]
     private static partial Regex Identifying();
@@ -48,7 +48,7 @@ public sealed partial class OutboundSourceGuardTests
 
         Assert.NotEmpty(registrations);
         var bare = registrations
-            .Where(r => !r.Contains(".AsOutbound()", StringComparison.Ordinal))
+            .Where(r => !r.Contains(".AsOutbound(", StringComparison.Ordinal))
             .Where(r => !InternalClients.Any(name => r.Contains(name, StringComparison.Ordinal)))
             .ToList();
         Assert.True(bare.Count == 0, string.Join(Environment.NewLine, bare));

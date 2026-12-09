@@ -24,7 +24,17 @@ public static class OutboundHttp
         ActivityHeadersPropagator = null,
     };
 
-    /// <summary>Every client that calls an outside service is registered with this: the handler above.</summary>
-    public static IHttpClientBuilder AsOutbound(this IHttpClientBuilder builder) =>
-        builder.ConfigurePrimaryHttpMessageHandler(CreateHandler);
+    /// <summary>
+    /// Every client that calls an outside service is registered with this: the handler above. <paramref name="configure"/>
+    /// may change the rest (the proxy turns off automatic redirects), never cookies or trace headers.
+    /// </summary>
+    public static IHttpClientBuilder AsOutbound(this IHttpClientBuilder builder, Action<SocketsHttpHandler>? configure = null) =>
+        builder.ConfigurePrimaryHttpMessageHandler(() =>
+        {
+            var handler = CreateHandler();
+            configure?.Invoke(handler);
+            handler.UseCookies = false;
+            handler.ActivityHeadersPropagator = null;
+            return handler;
+        });
 }

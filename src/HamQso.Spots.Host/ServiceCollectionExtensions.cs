@@ -31,7 +31,6 @@ using HamQso.Spots.Infrastructure.Sources;
 using HamQso.Spots.Infrastructure.Sources.Telnet;
 using HamQso.Spots.Infrastructure.StationSources;
 using Microsoft.Extensions.Options;
-using System.Net;
 using Npgsql;
 
 namespace HamQso.Spots.Host;
@@ -82,15 +81,10 @@ public static class ServiceCollectionExtensions
         services.AddClientAddress(configuration);
         services.AddOptions<ProxyOptions>().BindConfiguration(ProxyOptions.Section).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton(ProxyAllowlist.Production);
-        // No cookies, no automatic redirects (only same-host ones, by hand) and no
+        // Outbound (no cookies, no traceparent: B369), no automatic redirects (only same-host ones, by hand) and no
         // HttpClient logging: its request lines would carry query strings with keys.
         services.AddHttpClient<IUpstreamProxy, UpstreamProxy>(UpstreamProxy.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                AutomaticDecompression = DecompressionMethods.All,
-            })
+            .AsOutbound(handler => handler.AllowAutoRedirect = false)
             .RemoveAllLoggers();
         services.AddSingleton<ProxyRateLimiter>();
         services.AddTransient<ForwardToUpstream>();

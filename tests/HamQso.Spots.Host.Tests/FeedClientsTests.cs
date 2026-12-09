@@ -1,6 +1,11 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Infrastructure.CallsignDirectory.Registries;
 using HamQso.Spots.Infrastructure.Http;
+using HamQso.Spots.Infrastructure.Proxy;
 using HamQso.Spots.Infrastructure.Sources;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -93,6 +98,76 @@ public sealed class FeedClientsTests : IDisposable
         {
             Assert.DoesNotContain(ours, OutboundHttp.GenericUserAgent, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public void B369_the_proxy_client_has_no_cookies_no_trace_headers_and_no_automatic_redirects()
+    {
+        var (http, handler) = Client(UpstreamProxy.ClientName);
+        using var _ = http;
+
+        Assert.Empty(http.DefaultRequestHeaders);
+        Assert.False(handler.UseCookies);
+        Assert.Null(handler.ActivityHeadersPropagator);
+        Assert.False(handler.AllowAutoRedirect);
+    }
+
+    [Fact]
+    public async Task B369_on_the_wire_the_proxy_sends_no_trace_headers_even_inside_a_traced_request()
+    {
+        var (http, _) = Client(UpstreamProxy.ClientName);
+        using var __ = http;
+
+        var head = await HeadSentInsideATracedRequestAsync(http);
+
+        Assert.StartsWith("GET /api ", head, StringComparison.Ordinal);
+        foreach (var trace in new[] { "traceparent", "tracestate", "baggage", "Correlation-Context", "Request-Id" })
+        {
+            Assert.DoesNotContain(trace, head, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task B369_control_a_plain_client_does_send_the_trace_headers_so_the_wire_test_can_see_them()
+    {
+        using var http = new HttpClient(new SocketsHttpHandler());
+
+        var head = await HeadSentInsideATracedRequestAsync(http);
+
+        Assert.Contains("traceparent:", head, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("baggage:", head, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The request head <paramref name="http"/> sends to a loopback listener inside an Activity with baggage.</summary>
+    private static async Task<string> HeadSentInsideATracedRequestAsync(HttpClient http)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var ct = TestContext.Current.CancellationToken;
+        var received = ReadRequestHeadAsync(listener, ct);
+        using var activity = new Activity("incoming").SetIdFormat(ActivityIdFormat.W3C).AddBaggage("k", "v").Start();
+
+        using var response = await http.GetAsync(new Uri($"http://127.0.0.1:{port}/api"), ct);
+
+        return await received;
+    }
+
+    /// <summary>The request line and headers of the first request, answered with an empty 200.</summary>
+    private static async Task<string> ReadRequestHeadAsync(TcpListener listener, CancellationToken ct)
+    {
+        using var client = await listener.AcceptTcpClientAsync(ct);
+        var stream = client.GetStream();
+        var head = new StringBuilder();
+        var buffer = new byte[4096];
+        while (!head.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
+        {
+            var read = await stream.ReadAsync(buffer, ct);
+            if (read == 0) break;
+            head.Append(Encoding.ASCII.GetString(buffer, 0, read));
+        }
+        await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), ct);
+        return head.ToString();
     }
 
     /// <summary>

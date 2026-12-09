@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using HamQso.Spots.Infrastructure.Http;
 
 namespace HamQso.Spots.Host.Tests;
 
@@ -79,7 +80,7 @@ public sealed class ProxyApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task F240_the_user_agent_of_the_web_app_goes_out_as_User_Agent_and_never_as_itself()
+    public async Task F240_B369_the_user_agent_of_the_web_app_goes_out_with_the_callsign_only_and_never_as_itself()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/proxy/svc/echo/api/v1/qso/batch");
         request.Headers.Add("X-HamQSO-User-Agent", "HamQSO/0.1.30 (IU2ABC)");
@@ -88,7 +89,7 @@ public sealed class ProxyApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var seen = Assert.Single(upstream.Requests);
-        Assert.Equal("HamQSO/0.1.30 (IU2ABC)", seen.Headers["User-Agent"]);
+        Assert.Equal($"{OutboundHttp.GenericUserAgent} (IU2ABC)", seen.Headers["User-Agent"]);
         Assert.False(seen.Headers.ContainsKey("X-HamQSO-User-Agent"));
     }
 

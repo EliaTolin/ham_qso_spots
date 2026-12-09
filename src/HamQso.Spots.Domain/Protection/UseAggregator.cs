@@ -59,9 +59,11 @@ public sealed class UseAggregator
     private sealed class Bucket
     {
         private readonly Dictionary<ProtectionSignal, Group> groups = [];
+        private readonly SortedSet<string> testedBy = new(StringComparer.Ordinal);
 
         public void Add(Hearing h)
         {
+            if (h.TestedBy is { } testers) testedBy.UnionWith(testers);
             if (!groups.TryGetValue(h.Signal, out var group)) groups[h.Signal] = group = new Group(h);
             group.Add(h);
         }
@@ -85,7 +87,8 @@ public sealed class UseAggregator
                 first.HeardBy,
                 first.HeardLocator,
                 raw,
-                string.Create(CultureInfo.InvariantCulture, $"{best.Key.Wire()}:{baseCallsign}:{first.Band}:{minute.ToUnixTimeSeconds()}"));
+                string.Create(CultureInfo.InvariantCulture, $"{best.Key.Wire()}:{baseCallsign}:{first.Band}:{minute.ToUnixTimeSeconds()}"),
+                [.. testedBy]);
         }
     }
 

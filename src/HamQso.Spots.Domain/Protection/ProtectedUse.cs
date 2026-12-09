@@ -32,12 +32,14 @@ public sealed record Hearing(
     string? Mode,
     string HeardBy,
     string? HeardLocator,
-    int? SnrDb);
+    int? SnrDb,
+    IReadOnlyList<string>? TestedBy = null);
 
 /// <summary>
 /// The use sent to the backend: all the hearings of one callsign on one band
 /// from one signal in one minute (<see cref="UseAggregator"/>).
 /// <see cref="SourceId"/> is fixed by what the use is, so a retry sends the same key.
+/// <see cref="TestedBy"/> (B372): the users whose coverage test was listening to this callsign in that minute.
 /// </summary>
 public sealed record ProtectedUse(
     string Callsign,
@@ -49,4 +51,5 @@ public sealed record ProtectedUse(
     string HeardBy,
     string? HeardLocator,
     IReadOnlyDictionary<string, object?> Raw,
-    string SourceId);
+    string SourceId,
+    IReadOnlyList<string>? TestedBy = null);

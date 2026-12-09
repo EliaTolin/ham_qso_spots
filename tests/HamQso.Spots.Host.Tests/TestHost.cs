@@ -57,6 +57,9 @@ public sealed class TestHost : WebApplicationFactory<Program>
     /// <summary>"Now" for GET /v1/rbn/skimmers (its window is checked against it).</summary>
     public Microsoft.Extensions.Time.Testing.FakeTimeProvider SkimmersClock { get; } = new(new DateTimeOffset(2026, 11, 6, 14, 40, 0, TimeSpan.Zero));
 
+    /// <summary>B372: "now" for the open coverage tests (their grace after a stream ends).</summary>
+    public Microsoft.Extensions.Time.Testing.FakeTimeProvider CoverageClock { get; } = new(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero));
+
     /// <summary>The proxy allowlist of the test (empty: no service).</summary>
     public Dictionary<string, Uri> Upstreams { get; } = new(StringComparer.Ordinal);
 
@@ -93,6 +96,7 @@ public sealed class TestHost : WebApplicationFactory<Program>
             s.AddSingleton<IRbnFeed>(Rbn);
             s.AddSingleton<IRbnActivityStore>(RbnActivity);
             s.AddSingleton(RbnNodes);
+            s.AddSingleton(new Application.Protection.OpenCoverageTests(CoverageClock));
             s.AddSingleton(sp => new Application.Rbn.GetListeningSkimmers(
                 RbnActivity, Rbn, RbnNodes, sp.GetRequiredService<Application.Rbn.LocateSkimmer>(), SkimmersClock));
             s.AddSingleton(new Infrastructure.Proxy.ProxyAllowlist(Upstreams));

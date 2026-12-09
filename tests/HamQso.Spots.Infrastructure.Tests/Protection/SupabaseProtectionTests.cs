@@ -98,7 +98,7 @@ public class SupabaseProtectionTests
         var registry = new ProtectedCallsignRegistry(new ListSource("IN3FOB", "IN4FOB", "IN5FOB"), NullSourceHealth.Instance);
         await registry.RefreshAsync(TestContext.Current.CancellationToken);
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 11, 13, 3, 14, 0, TimeSpan.Zero));
-        var feed = new PskReporterFeed(Options.Create(new ProtectionOptions { PskReporterMaxCallsigns = 2 }), registry, new ProtectionCollector(registry, new UseAggregator()), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
+        var feed = new PskReporterFeed(Options.Create(new ProtectionOptions { PskReporterMaxCallsigns = 2 }), registry, new ProtectionCollector(registry, new UseAggregator(), new OpenCoverageTests(time)), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
 
         Assert.Equal(2, feed.WantedCallsigns().Count);
         Assert.Equal("cap exceeded: 3 > 2", feed.CapProblem());
@@ -111,7 +111,7 @@ public class SupabaseProtectionTests
         var registry = new ProtectedCallsignRegistry(new ListSource("IN3FOB"), NullSourceHealth.Instance);
         await registry.RefreshAsync(TestContext.Current.CancellationToken);
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 11, 13, 3, 14, 0, TimeSpan.Zero));
-        var feed = new PskReporterFeed(Options.Create(new ProtectionOptions()), registry, new ProtectionCollector(registry, agg), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
+        var feed = new PskReporterFeed(Options.Create(new ProtectionOptions()), registry, new ProtectionCollector(registry, agg, new OpenCoverageTests(time)), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
 
         feed.Handle("""{"f":14074500,"md":"FT8","rp":-3,"sc":"DL1XYZ","rc":"I1ABC","rl":"JN45","b":"20m"}"""u8);
         feed.Handle("""{"f":14074500,"md":"FT8","rp":-3,"sc":"IN3FOB/P","rc":"I1ABC","rl":"JN45","b":"20m"}"""u8);

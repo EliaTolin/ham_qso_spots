@@ -93,6 +93,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<RbnTelnetFeed>();
         services.AddSingleton<IRbnFeed>(sp => sp.GetRequiredService<RbnTelnetFeed>());
         services.AddSingleton<WatchRbn>();
+        // B372: the coverage tests listening now, for the callsign protection (always: the RBN stream fills it).
+        services.AddSingleton<OpenCoverageTests>();
         // F71: node list, skimmer activity, the skimmers listening on a band.
         services.AddSingleton<RbnNodeCatalog>();
         services.AddSingleton<LocateSkimmer>();

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Application.Protection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HamQso.Spots.Host.Tests;
 
@@ -63,6 +65,34 @@ public sealed class RbnApiTests : IDisposable
     {
         for (var i = 0; i < 200 && host.Rbn.Readers != count; i++) await Task.Delay(20, Ct);
         Assert.Equal(count, host.Rbn.Readers);
+    }
+
+    [Fact]
+    public async Task B372_while_the_coverage_test_listens_its_user_is_the_one_transmitting_that_callsign_for_the_protection()
+    {
+        var tests = host.Services.GetRequiredService<OpenCoverageTests>();
+        using (var stream = await Open("/v1/rbn/IU4VRB/P"))
+        {
+            Assert.Equal(": connected", await stream.NextAsync());
+            await WaitForReaders(1);
+            Assert.Equal([TestHost.UserId], tests.TestersOf("IU4VRB"));
+            Assert.Empty(tests.TestersOf("K1ABC"));
+        }
+        await WaitForReaders(0);
+        // Just ended: the late skimmers of the test still count (OpenCoverageTests.Grace).
+        Assert.Equal([TestHost.UserId], tests.TestersOf("IU4VRB"));
+        host.CoverageClock.Advance(OpenCoverageTests.Grace);
+        Assert.Empty(tests.TestersOf("IU4VRB"));
+    }
+
+    [Fact]
+    public async Task B372_an_anonymous_coverage_stream_does_not_count_as_the_owner_transmitting()
+    {
+        var tests = host.Services.GetRequiredService<OpenCoverageTests>();
+        using var stream = await Open("/v1/rbn/IU4VRB?v=2", TestHost.AnonymousToken);
+        Assert.Equal(": connected", await stream.NextAsync());
+        await WaitForReaders(1);
+        Assert.Empty(tests.TestersOf("IU4VRB"));
     }
 
     [Fact]

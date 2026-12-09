@@ -8,11 +8,13 @@ namespace HamQso.Spots.Application.Protection;
 /// <summary>
 /// The door of the protection (F107): what the RBN, the cluster and PSKReporter hear goes in; whatever is
 /// not about a protected callsign is dropped at once, and a station's own spot of itself is no use.
-/// What stays is gathered by <see cref="UseAggregator"/>. It decides nothing about who is on air.
+/// What stays is gathered by <see cref="UseAggregator"/>, with the users testing that callsign now
+/// (<see cref="OpenCoverageTests"/>, B372). It decides nothing about who is on air.
 /// </summary>
-public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseAggregator aggregator, TimeProvider? time = null) : IProtectionTap
+public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseAggregator aggregator, OpenCoverageTests coverageTests, TimeProvider? time = null) : IProtectionTap
 {
     private readonly TimeProvider clock = time ?? TimeProvider.System;
+    private readonly OpenCoverageTests tests = coverageTests;
 
     public void OfferRbn(RbnLine line)
     {
@@ -21,7 +23,7 @@ public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseA
         if (protectedCalls.Match(line.Call) is not { } owner) return;
         if (ProtectedCallsigns.StationOf(line.Spot.Skimmer) == owner) return;
         if (Bands.Of(line.Spot.Khz) is not { } band) return;
-        aggregator.Add(owner, new Hearing(line.Call, ProtectionSignal.Skimmer, line.ReceivedAt, band, line.Spot.Khz, line.Spot.Mode, Skimmer(line.Spot.Skimmer), null, line.Spot.SnrDb));
+        aggregator.Add(owner, new Hearing(line.Call, ProtectionSignal.Skimmer, line.ReceivedAt, band, line.Spot.Khz, line.Spot.Mode, Skimmer(line.Spot.Skimmer), null, line.Spot.SnrDb, tests.TestersOf(owner)));
     }
 
     public void OfferSpots(IEnumerable<AlertSpot> accepted)
@@ -50,7 +52,8 @@ public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseA
                     string.IsNullOrEmpty(spot.Mode) ? null : spot.Mode,
                     spotter.ToUpperInvariant(),
                     null,
-                    null));
+                    null,
+                    tests.TestersOf(owner)));
             }
         }
     }
@@ -61,7 +64,7 @@ public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseA
         var protectedCalls = registry.Current;
         if (protectedCalls.Match(report.Sender) is not { } owner) return;
         if (ProtectedCallsigns.StationOf(report.Receiver) == owner) return;
-        aggregator.Add(owner, new Hearing(report.Sender, ProtectionSignal.PskReporter, now, report.Band, report.FrequencyKhz, report.Mode, report.Receiver, report.ReceiverLocator, report.SnrDb));
+        aggregator.Add(owner, new Hearing(report.Sender, ProtectionSignal.PskReporter, now, report.Band, report.FrequencyKhz, report.Mode, report.Receiver, report.ReceiverLocator, report.SnrDb, tests.TestersOf(owner)));
     }
 
     /// <summary>The RBN writes the skimmer without "-#"; the cluster keeps it: one form, so the same skimmer counts once.</summary>

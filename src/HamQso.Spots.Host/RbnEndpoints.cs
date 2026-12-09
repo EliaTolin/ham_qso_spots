@@ -1,6 +1,7 @@
 using System.Globalization;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Application.Proxy;
+using HamQso.Spots.Application.Protection;
 using HamQso.Spots.Application.Rbn;
 using HamQso.Spots.Domain.Callsigns;
 using HamQso.Spots.Infrastructure.Rbn;
@@ -44,7 +45,7 @@ public static partial class RbnEndpoints
                 : ApiResults.Error(StatusCodes.Status400BadRequest, result.Error!);
         });
 
-        app.MapGet("/v1/rbn/{**callsign}", async (HttpContext http, string? callsign, ITokenValidator tokens, WatchRbn watch, IOptions<RbnOptions> options, TimeProvider time, ILoggerFactory loggers) =>
+        app.MapGet("/v1/rbn/{**callsign}", async (HttpContext http, string? callsign, ITokenValidator tokens, WatchRbn watch, OpenCoverageTests coverageTests, IOptions<RbnOptions> options, TimeProvider time, ILoggerFactory loggers) =>
         {
             // Created now: a stream can outlive the logger factory when the server stops.
             var logger = loggers.CreateLogger(typeof(RbnEndpoints));
@@ -63,6 +64,9 @@ public static partial class RbnEndpoints
             if (lease is null) return ApiResults.Refused(http, StatusCodes.Status429TooManyRequests, admission.Error!, admission.RetryAfter ?? WatchRbn.RetryAfter);
 
             var station = callsign.ToUpperInvariant();
+            // B372: while the test listens, the protection knows its user is the one transmitting this callsign.
+            // Not for anonymous users: they own no protection and could only crowd the list of someone else's.
+            using var test = user.IsAnonymous ? null : coverageTests.Open(user.UserId, station);
             var (lines, reason) = await StreamAsync(http, watch, station, v2, options.Value, time);
             LogStream(logger, user.UserId, station, v2 ? 2 : 1, lines, reason);
             return Results.Empty;

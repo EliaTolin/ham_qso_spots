@@ -36,5 +36,6 @@ public static class ProtectionPayload
         ["heard_locator"] = u.HeardLocator,
         ["raw"] = u.Raw,
         ["source_id"] = u.SourceId,
+        ["tested_by"] = u.TestedBy ?? [],
     };
 }

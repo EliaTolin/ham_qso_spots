@@ -5,15 +5,22 @@ using HamQso.Spots.Domain.StationSources;
 
 namespace HamQso.Spots.Application.StationSources;
 
-/// <summary>F257: the callsigns to ask POTA about, filled by the lookups; at most <see cref="Capacity"/>, no duplicates.</summary>
+/// <summary>
+/// F257: the callsigns to ask POTA about, filled by the lookups; at most <see cref="Capacity"/>, no duplicates, and at
+/// most <see cref="PerUserDaily"/> new ones a UTC day from one user, so one user cannot spend the daily budget alone.
+/// The counts live in memory and start again at a restart.
+/// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711", Justification = "It is a queue.")]
 public sealed class PotaQueue
 {
     public const int Capacity = 1000;
+    public const int PerUserDaily = 50;
 
     private readonly LinkedList<string> order = new();
     private readonly HashSet<string> queued = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> offeredToday = new(StringComparer.Ordinal);
     private readonly Lock gate = new();
+    private DateOnly offerDay;
 
     public int Count
     {
@@ -25,10 +32,26 @@ public sealed class PotaQueue
 
     public bool TryEnqueue(string callsign)
     {
+        lock (gate) return Add(callsign);
+    }
+
+    /// <summary>
+    /// A lookup by <paramref name="userId"/> asks for <paramref name="callsign"/>: true when it is in the queue
+    /// (already there, or added now within the queue and the user's daily limit).
+    /// </summary>
+    public bool Offer(string callsign, string userId, DateOnly day)
+    {
         lock (gate)
         {
-            if (order.Count >= Capacity || !queued.Add(callsign)) return false;
-            order.AddLast(callsign);
+            if (queued.Contains(callsign)) return true;
+            if (day != offerDay)
+            {
+                offerDay = day;
+                offeredToday.Clear();
+            }
+            var offered = offeredToday.GetValueOrDefault(userId);
+            if (offered >= PerUserDaily || !Add(callsign)) return false;
+            offeredToday[userId] = offered + 1;
             return true;
         }
     }
@@ -44,6 +67,13 @@ public sealed class PotaQueue
         {
             if (queued.Remove(callsign)) order.Remove(callsign);
         }
+    }
+
+    private bool Add(string callsign)
+    {
+        if (order.Count >= Capacity || !queued.Add(callsign)) return false;
+        order.AddLast(callsign);
+        return true;
     }
 }
 
@@ -110,16 +140,19 @@ public sealed class RefreshPotaProfiles(PotaQueue queue, IStationSourceStore sto
 /// <summary>F257: what /v1/stations answers, and whether the POTA profile is on its way.</summary>
 public sealed record StationDataResult(StationData Data, bool PotaPending);
 
-/// <summary>F257: the lookup of a callsign; a missing or stale POTA profile goes in the queue (pota_pending).</summary>
+/// <summary>
+/// F257: the lookup of a callsign; a missing or stale POTA profile is offered to the queue, and pota_pending is true
+/// only when the queue holds it.
+/// </summary>
 public sealed class GetStationData(IStationSourceStore store, PotaQueue queue, TimeProvider time)
 {
-    public async Task<StationDataResult> FindAsync(string callsign, CancellationToken cancellationToken)
+    public async Task<StationDataResult> FindAsync(string callsign, string userId, CancellationToken cancellationToken)
     {
         var rows = await store.FindAsync(StationLookup.Keys(callsign), cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         var toAsk = StationLookup.PotaToAsk(callsign, rows, now);
-        if (toAsk is not null) queue.TryEnqueue(toAsk);
-        return new StationDataResult(StationLookup.Pick(callsign, rows, now), toAsk is not null);
+        var pending = toAsk is not null && queue.Offer(toAsk, userId, DateOnly.FromDateTime(now.UtcDateTime));
+        return new StationDataResult(StationLookup.Pick(callsign, rows, now), pending);
     }
 }
 

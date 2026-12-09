@@ -583,7 +583,7 @@ Authorization: Bearer <access_token>
 | `eqsl_ag` | In the eQSL AG list (always true or false) |
 | `psk` | null: not heard. `locator` (4 or 6 characters) and when |
 | `pota` | null: no POTA profile (or not asked yet). `name`, `qth`, `last_upload_at` may be null; counts of activations, activated parks, hunted parks |
-| `pota_pending` | true: the POTA profile is missing or older than its refresh time and the server has queued it: ask again later (minutes) for the fresh one; do not keep this answer |
+| `pota_pending` | true: the POTA profile is missing or older than its refresh time and it is in the server's queue: ask again later (minutes) for the fresh one; do not keep this answer. False when the queue did not take it (queue full, or the user already queued 50 new callsigns today, UTC) |
 
 | Status | Body | When |
 |---|---|---|

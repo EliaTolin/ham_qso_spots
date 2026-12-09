@@ -33,8 +33,8 @@ public sealed class PotaAndLookupTests
             new Dictionary<string, PskLocator>(),
             new Dictionary<string, PotaProfile>());
 
-        var data = await lookup.FindAsync("EA8/IU4VRB/P", TestContext.Current.CancellationToken);
-        await lookup.FindAsync("EA8/IU4VRB/P", TestContext.Current.CancellationToken);
+        var data = await lookup.FindAsync("EA8/IU4VRB/P", "u1", TestContext.Current.CancellationToken);
+        await lookup.FindAsync("EA8/IU4VRB/P", "u1", TestContext.Current.CancellationToken);
 
         Assert.Equal(Now.AddDays(-2), data.Data.Lotw?.LastUploadAt);
         Assert.True(data.PotaPending);
@@ -51,11 +51,50 @@ public sealed class PotaAndLookupTests
             Pota = new Dictionary<string, PotaProfile> { ["K4SWL"] = new("K4SWL", true, Now.AddDays(-1)) { Name = "Thomas" } },
         };
 
-        var data = await lookup.FindAsync("K4SWL", TestContext.Current.CancellationToken);
+        var data = await lookup.FindAsync("K4SWL", "u1", TestContext.Current.CancellationToken);
 
         Assert.False(data.PotaPending);
         Assert.Equal("Thomas", data.Data.Pota?.Name);
         Assert.Equal(0, queue.Count);
+    }
+
+    [Fact]
+    public void A_user_puts_at_most_50_new_callsigns_a_day_in_the_POTA_queue()
+    {
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        for (var i = 0; i < PotaQueue.PerUserDaily; i++) Assert.True(queue.Offer($"K{i}ABC", "u1", today));
+
+        Assert.False(queue.Offer("IU4VRB", "u1", today));
+        Assert.True(queue.Offer("K0ABC", "u1", today));
+        Assert.True(queue.Offer("IU4VRB", "u2", today));
+        Assert.True(queue.Offer("EA8ABC", "u1", today.AddDays(1)));
+        Assert.Equal(PotaQueue.PerUserDaily + 2, queue.Count);
+    }
+
+    [Fact]
+    public void A_full_queue_accepts_only_the_callsigns_already_in_it()
+    {
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        for (var i = 0; i < PotaQueue.Capacity; i++) queue.TryEnqueue($"K{i}ABC");
+
+        Assert.False(queue.Offer("IU4VRB", "u1", today));
+        Assert.True(queue.Offer("K7ABC", "u1", today));
+    }
+
+    [Fact]
+    public async Task POTA_is_pending_only_when_the_queue_takes_the_callsign()
+    {
+        var lookup = new GetStationData(store, queue, time);
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        for (var i = 0; i < PotaQueue.PerUserDaily; i++) queue.Offer($"K{i}ABC", "u1", today);
+
+        var spent = await lookup.FindAsync("IU4VRB", "u1", TestContext.Current.CancellationToken);
+        var other = await lookup.FindAsync("IU4VRB", "u2", TestContext.Current.CancellationToken);
+        var again = await lookup.FindAsync("IU4VRB", "u1", TestContext.Current.CancellationToken);
+
+        Assert.False(spent.PotaPending);
+        Assert.True(other.PotaPending);
+        Assert.True(again.PotaPending);
     }
 
     [Fact]

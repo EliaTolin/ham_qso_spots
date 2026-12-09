@@ -40,7 +40,7 @@ public static partial class StationEndpoints
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "invalid_callsign");
         }
-        var found = await lookup.FindAsync(callsign, ct);
+        var found = await lookup.FindAsync(callsign, user.UserId, ct);
         http.Response.Headers.CacheControl = CacheControl;
         return Results.Text(Json(found), "application/json", statusCode: StatusCodes.Status200OK);
     }

@@ -2,7 +2,6 @@ using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Application.StationSources;
 using HamQso.Spots.Domain.StationSources;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 
 namespace HamQso.Spots.Host.Tests;
 
@@ -14,24 +13,20 @@ public sealed class StationWorkersTests
     [Fact]
     public async Task The_lists_are_asked_at_start_a_failure_is_kept_and_the_cleanup_runs_once_a_day_after_4_UTC()
     {
-        var time = new FakeTimeProvider(Night);
+        var clock = new Clock();
         var store = new FakeStationStore();
         var feeds = new FakeFeeds { Lotw = () => throw new HttpRequestException("LoTW down") };
-        var refresh = new RefreshStationLists(store, feeds, time) { LotwMinimum = 1, EqslAgMinimum = 1 };
-        using var worker = new StationSourcesWorker(refresh, store, time, NullLogger<StationSourcesWorker>.Instance);
+        var refresh = new RefreshStationLists(store, feeds, clock.Time) { LotwMinimum = 1, EqslAgMinimum = 1 };
+        using var worker = new StationSourcesWorker(refresh, store, clock.Time, NullLogger<StationSourcesWorker>.Instance);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
         await WaitFor(() => feeds.LotwCalls == 1 && feeds.EqslAgCalls == 1);
         Assert.Empty(store.Deletes);
 
-        await Settle();
-        time.Advance(StationSourcesWorker.CheckEvery);
-        await WaitFor(() => store.Deletes.Count == 1);
-        Assert.Equal(time.GetUtcNow() - StationSourcesWorker.KeepFor, store.Deletes[0]);
+        await clock.AdvanceUntil(StationSourcesWorker.CheckEvery, () => store.Deletes.Count == 1);
+        Assert.Equal(clock.Time.GetUtcNow() - StationSourcesWorker.KeepFor, store.Deletes[0]);
 
-        await Settle();
-        time.Advance(StationSourcesWorker.CheckEvery);
-        await WaitFor(() => feeds.EqslAgCalls == 3);
+        await clock.AdvanceUntil(StationSourcesWorker.CheckEvery, () => feeds.EqslAgCalls == 3);
         Assert.Single(store.Deletes);
         Assert.Equal(1, feeds.LotwCalls);
         await worker.StopAsync(TestContext.Current.CancellationToken);
@@ -40,107 +35,108 @@ public sealed class StationWorkersTests
     [Fact]
     public async Task A_broken_store_is_logged_and_tried_again_at_the_next_check()
     {
-        var time = new FakeTimeProvider(Night);
+        var clock = new Clock();
         var store = new FakeStationStore { Broken = true };
         var feeds = new FakeFeeds();
-        var refresh = new RefreshStationLists(store, feeds, time);
-        using var worker = new StationSourcesWorker(refresh, store, time, NullLogger<StationSourcesWorker>.Instance);
+        var refresh = new RefreshStationLists(store, feeds, clock.Time);
+        using var worker = new StationSourcesWorker(refresh, store, clock.Time, NullLogger<StationSourcesWorker>.Instance);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await Settle();
+        await WaitFor(() => clock.Time.Timers == 1);
         store.Broken = false;
-        time.Advance(StationSourcesWorker.CheckEvery);
-        await WaitFor(() => feeds.LotwCalls == 1);
+        await clock.AdvanceUntil(StationSourcesWorker.CheckEvery, () => feeds.LotwCalls == 1);
         await worker.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task PSKReporter_is_asked_after_the_start_delay_then_every_5_minutes_also_after_an_error()
     {
-        var time = new FakeTimeProvider(Night);
+        var clock = new Clock();
         var store = new FakeStationStore();
         var feeds = new FakeFeeds();
-        var poll = new PollPskReporter(store, feeds, time);
-        using var worker = new PskReporterLocatorWorker(poll, time, NullLogger<PskReporterLocatorWorker>.Instance);
+        var poll = new PollPskReporter(store, feeds, clock.Time);
+        using var worker = new PskReporterLocatorWorker(poll, clock.Time, NullLogger<PskReporterLocatorWorker>.Instance);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await Settle();
-        time.Advance(TimeSpan.FromSeconds(30));
-        await WaitFor(() => feeds.PskCalls == 1);
+        await clock.AdvanceUntil(TimeSpan.FromSeconds(30), () => feeds.PskCalls == 1);
         Assert.Equal(1, store.PskUpserts);
 
         feeds.Psk = () => throw new HttpRequestException("PSKReporter down");
-        await Settle();
-        time.Advance(PskPollDelay.Every);
-        await WaitFor(() => feeds.PskCalls == 2);
-        await Settle();
-        time.Advance(PskPollDelay.Every);
-        await WaitFor(() => feeds.PskCalls == 3);
+        await clock.AdvanceUntil(PskPollDelay.Every, () => feeds.PskCalls == 2);
+        await clock.AdvanceUntil(PskPollDelay.Every, () => feeds.PskCalls == 3);
         await worker.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task POTA_asks_the_queue_2_seconds_apart_and_waits_when_it_is_empty()
     {
-        var time = new FakeTimeProvider(Night);
+        var clock = new Clock();
         var store = new FakeStationStore();
         var feeds = new FakeFeeds();
         var queue = new PotaQueue();
         queue.TryEnqueue("K4SWL");
         queue.TryEnqueue("IU4VRB");
-        var refresh = new RefreshPotaProfiles(queue, store, feeds, time);
-        using var worker = new PotaProfileWorker(refresh, time, NullLogger<PotaProfileWorker>.Instance);
+        var refresh = new RefreshPotaProfiles(queue, store, feeds, clock.Time);
+        using var worker = new PotaProfileWorker(refresh, clock.Time, NullLogger<PotaProfileWorker>.Instance);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
         await WaitFor(() => store.Pota.Count == 1);
-        await Settle();
-        time.Advance(RefreshPotaProfiles.Spacing);
-        await WaitFor(() => store.Pota.Count == 2);
+        await clock.AdvanceUntil(RefreshPotaProfiles.Spacing, () => store.Pota.Count == 2);
         Assert.Equal(["K4SWL", "IU4VRB"], store.Pota.Select(p => p.Callsign));
 
         queue.TryEnqueue("EA8ABC");
-        await Settle();
-        time.Advance(PotaProfileWorker.Idle);
-        await WaitFor(() => store.Pota.Count == 3);
+        await clock.AdvanceUntil(PotaProfileWorker.Idle, () => store.Pota.Count == 3);
         await worker.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task With_the_database_down_PSKReporter_and_POTA_log_and_try_again()
     {
-        var time = new FakeTimeProvider(Night);
+        var pskClock = new Clock();
+        var potaClock = new Clock();
         var store = new FakeStationStore { Broken = true };
         var feeds = new FakeFeeds();
         var queue = new PotaQueue();
         queue.TryEnqueue("K4SWL");
-        using var psk = new PskReporterLocatorWorker(new PollPskReporter(store, feeds, time), time, NullLogger<PskReporterLocatorWorker>.Instance);
-        using var pota = new PotaProfileWorker(new RefreshPotaProfiles(queue, store, feeds, time), time, NullLogger<PotaProfileWorker>.Instance);
+        using var psk = new PskReporterLocatorWorker(new PollPskReporter(store, feeds, pskClock.Time), pskClock.Time, NullLogger<PskReporterLocatorWorker>.Instance);
+        using var pota = new PotaProfileWorker(new RefreshPotaProfiles(queue, store, feeds, potaClock.Time), potaClock.Time, NullLogger<PotaProfileWorker>.Instance);
 
         await psk.StartAsync(TestContext.Current.CancellationToken);
         await pota.StartAsync(TestContext.Current.CancellationToken);
-        await AdvanceUntil(time, TimeSpan.FromMinutes(1), () => feeds.PskCalls >= 2 && feeds.PotaCalls >= 2);
+        await pskClock.AdvanceUntil(TimeSpan.FromHours(1), () => feeds.PskCalls == 2);
+        await potaClock.AdvanceUntil(RefreshPotaProfiles.Spacing, () => feeds.PotaCalls == 2);
         Assert.Equal(0, store.PskUpserts);
         Assert.Empty(store.Pota);
 
         store.Broken = false;
-        await AdvanceUntil(time, TimeSpan.FromMinutes(1), () => store.PskUpserts >= 1 && store.Pota.Count == 1);
+        await pskClock.AdvanceUntil(TimeSpan.FromHours(1), () => store.PskUpserts == 1);
+        await potaClock.AdvanceUntil(RefreshPotaProfiles.Spacing, () => store.Pota.Count == 1);
         await psk.StopAsync(TestContext.Current.CancellationToken);
         await pota.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>Moves the clock a step at a time, letting the workers reach their wait, until the condition holds.</summary>
-    private static async Task AdvanceUntil(FakeTimeProvider time, TimeSpan step, Func<bool> condition)
+    /// <summary>
+    /// A fake clock moved only while the worker waits (B357): each step waits for a timer made after the last step,
+    /// so a move is never lost before the worker reaches its wait.
+    /// </summary>
+    private sealed class Clock
     {
-        for (var i = 0; i < 100 && !condition(); i++)
-        {
-            await Settle();
-            time.Advance(step);
-        }
-        Assert.True(condition());
-    }
+        private int timersAtLastStep;
 
-    /// <summary>Lets the worker reach its next wait before the clock moves.</summary>
-    private static Task Settle() => Task.Delay(50, TestContext.Current.CancellationToken);
+        public WaitingTime Time { get; } = new(Night);
+
+        public async Task AdvanceUntil(TimeSpan step, Func<bool> condition)
+        {
+            for (var i = 0; i < 100 && !condition(); i++)
+            {
+                await WaitFor(() => condition() || Time.Timers > timersAtLastStep);
+                if (condition()) break;
+                timersAtLastStep = Time.Timers;
+                Time.Advance(step);
+            }
+            Assert.True(condition());
+        }
+    }
 
     private static async Task WaitFor(Func<bool> condition)
     {

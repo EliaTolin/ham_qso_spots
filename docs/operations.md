@@ -42,6 +42,8 @@ Options are validated at startup: a missing required value stops the server with
 
 The VOACAP service of the coverage test (F71) is a separate Coolify application from this repo (`voacap/Dockerfile`, `https://voacap.hamqso.app`): see [voacap/README.md](../voacap/README.md#deploy-coolify).
 
+The UDP ingest service (F261, `udp.hamqso.app`, UDP 20000–29999) is another separate Coolify application, **HamQSO_UDPIngest** (`deploy/udpingest/compose.yaml`): see [udp-ingest.md](udp-ingest.md#deploy).
+
 ## Secrets
 
 | Secret | Production | Local development |

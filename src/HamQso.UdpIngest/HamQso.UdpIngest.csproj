@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- F261: the server that receives the QSO of the logging programs on the personal UDP ports (udp.hamqso.app). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="HamQso.UdpIngest.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../HamQso.Spots.Application/HamQso.Spots.Application.csproj" />
+  </ItemGroup>
+</Project>

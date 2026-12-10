@@ -101,8 +101,8 @@ internal sealed class PacketHandler(
             case PacketVerdict.PortFlood: return PacketOutcome.PortFlood;
         }
         if (!directory.IsActive(port)) return PacketOutcome.InactivePort;
-        var decoded = PacketDecoder.Decode(packet);
-        if (decoded.Format is not { } format) return PacketOutcome.Ignored;
+        var decoded = Decode(port, packet);
+        if (decoded?.Format is not { } format) return PacketOutcome.Ignored;
         limits.Trust(port, source);
         var now = time.GetUtcNow();
         seen.Packet(port, decoded.Program, now);
@@ -125,5 +125,20 @@ internal sealed class PacketHandler(
             stats.Qso();
         }
         return PacketOutcome.Known;
+    }
+
+    /// <summary>A packet the reader cannot handle is ignored and reported: it never stops the port.</summary>
+    private DecodedPacket? Decode(int port, ReadOnlySpan<byte> packet)
+    {
+        try
+        {
+            return PacketDecoder.Decode(packet);
+        }
+        catch (Exception e) when (e is ArgumentException or FormatException or OverflowException or InvalidOperationException or IndexOutOfRangeException)
+        {
+            errors.Report("log_ingest_decode", e.GetType().Name, e.Message, "PacketHandler.Decode",
+                new System.Text.Json.Nodes.JsonObject { ["port"] = port }, e);
+            return null;
+        }
     }
 }

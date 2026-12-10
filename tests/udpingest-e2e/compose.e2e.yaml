@@ -2,7 +2,7 @@
 services:
   udpingest:
     environment:
-      Supabase__Url: http://127.0.0.1:54321
+      Supabase__Url: ${E2E_SUPABASE_URL:-http://127.0.0.1:55321}
       Ingest__PortsRefresh: "00:00:02"
       Ingest__SeenFlush: "00:00:03"
       Ingest__RetryInterval: "00:00:03"

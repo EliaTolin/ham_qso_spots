@@ -31,6 +31,15 @@ public class QsoMapperTests
         Assert.Equal("2027-01-01T00:01:00Z", (string?)q["time_off"]);
     }
 
+    [Fact]
+    public void An_end_that_would_fall_after_the_last_day_of_the_calendar_is_left_out_and_never_throws()
+    {
+        var q = QsoMapper.ToQso(Adif(("CALL", "K1ABC"), ("QSO_DATE", "99991231"), ("TIME_ON", "2359"), ("TIME_OFF", "0001")))!;
+
+        Assert.Equal("9999-12-31T23:59:00Z", (string?)q["time_on"]);
+        Assert.Null(q["time_off"]);
+    }
+
     [Theory]
     [InlineData("14.074", "14074000")]
     [InlineData("7.0759505", "7075951")]

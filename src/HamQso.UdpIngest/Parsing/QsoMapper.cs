@@ -90,7 +90,8 @@ internal static class QsoMapper
         if (dateOff is not null) return Time(dateOff, timeOff);
         if (on is null) return null;
         var off = Time(on.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture), timeOff);
-        return off < on ? off.Value.AddDays(1) : off;
+        if (off is null || off >= on) return off;
+        return off.Value.Date < DateTime.MaxValue.Date ? off.Value.AddDays(1) : null;
     }
 
     private static string? Iso(DateTime? at) => at?.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);

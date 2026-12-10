@@ -224,6 +224,12 @@ def stat(key):
     return h["packets"][key] if h else -1
 
 
+def fresh_minute():
+    """The limits count per clock minute: start a burst early in a minute, so it does not straddle two."""
+    if time.time() % 60 > 40:
+        time.sleep(61 - time.time() % 60)
+
+
 def compose(*args, check=True):
     return sh(COMPOSE + list(args), check=check)
 
@@ -351,10 +357,12 @@ def main():
     sql("update public.operations set ended_at = now(), client_modified_at = now() where id = 'e2e00000-0000-0000-0000-00000000a0a1'")
 
     # 7. flood and limits
+    fresh_minute()
     send(pc, REAL_HEARTBEAT, "127.0.2.2")  # the program of C is already sending: its source is trusted on the port
     time.sleep(0.5)
     for _ in range(700):
         send(pc, b"x", "127.0.2.1")
+        time.sleep(0.002)  # paced: a burst would overflow the socket buffer and the kernel would drop part of it
     time.sleep(1)
     send(pc, logged("K6AAA", "IU0CCC"), "127.0.2.1")
     send(pc, logged("K6BBB", "IU0CCC"), "127.0.2.2")
@@ -365,6 +373,7 @@ def main():
          stat("port_flood") >= 100 and qsos(C, K6A) == 0, f"port_flood={stat('port_flood')}, K6AAA rows={qsos(C, K6A)}")
     case("During the flood the program already sending (trusted source) still logs", qsos(C, "callsign = 'K6BBB'") == 1, "K6BBB saved")
     before_lim = stat("qso_limit")
+    fresh_minute()
     for i in range(40):
         send(pd, logged(f"K7A{i:02d}", "IU0DDD", time_on=f"12{i:02d}00"), "127.0.2.3")
     wait(lambda: qsos(D) >= 30, 20)
@@ -373,11 +382,14 @@ def main():
          qsos(D) == 30 and stat("qso_limit") - before_lim == 10 and daily("refused_limit") >= 10,
          f"saved={qsos(D)}, qso_limit={stat('qso_limit') - before_lim}, refused_limit today={daily('refused_limit')}")
     scan = "127.0.2.4"
+    blocked0 = stat("address_blocked")
     for p in range(29000, 29006):
         send(p, b"x", scan)
+    # Each port has its own receive loop: wait for the block before the QSO, or it may be read first.
+    wait(lambda: stat("address_blocked") > blocked0, 10)
     send(pa, logged("K8AAA", "IU0AAA"), scan)
     time.sleep(2)
-    case("An address scanning more than 5 ports is ignored on every port", qsos(A, "callsign = 'K8AAA'") == 0 and stat("address_blocked") >= 2,
+    case("An address scanning more than 5 ports is ignored on every port", qsos(A, "callsign = 'K8AAA'") == 0 and stat("address_blocked") >= blocked0 + 2,
          f"address_blocked={stat('address_blocked')}")
     g0 = stat("global_limit")
     blast = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

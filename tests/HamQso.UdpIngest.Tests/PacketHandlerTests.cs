@@ -27,6 +27,19 @@ public class PacketHandlerTests
     }
 
     [Fact]
+    public void A_QSO_ending_after_the_last_day_of_the_calendar_is_read_and_the_port_goes_on()
+    {
+        var server = new Server();
+        server.Directory.Set(new HashSet<int> { 20001 });
+        var adif = System.Text.Encoding.ASCII.GetBytes(
+            "<CALL:5>K1ABC<QSO_DATE:8>99991231<TIME_ON:4>2359<TIME_OFF:4>0001<STATION_CALLSIGN:6>IU0AAA<EOR>");
+
+        Assert.Equal(PacketOutcome.Known, server.Handler.Handle(20001, Home, adif));
+        Assert.Equal(PacketOutcome.Known, server.Handler.Handle(20001, Home, LoggedAdif()));
+        Assert.Equal(2, server.Outbox.Snapshot().Length);
+    }
+
+    [Fact]
     public void A_port_without_an_account_drops_the_packet_unread()
     {
         var server = new Server();

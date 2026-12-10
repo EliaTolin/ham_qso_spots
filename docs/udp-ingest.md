@@ -46,14 +46,26 @@ It is a separate service from the spot server: its own image, its own Coolify ap
 | Coolify | project **HamQSO**, application **HamQSO_UDPIngest**, Docker Compose from `deploy/udpingest/compose.yaml` |
 | Image | `src/HamQso.UdpIngest/Dockerfile` (context: the repo root) |
 | Network | `network_mode: host`: 10,000 UDP ports cannot be published one by one, and the host network keeps the client address for the limits |
-| Ports | UDP **20000–29999** open in the firewall of the VPS and in the Oracle Cloud security list (ingress UDP, any source); TCP `18261` only on `127.0.0.1` (health) |
+| Ports | UDP **20000–29999** open in the firewall of the VPS and in the Oracle Cloud security list (ingress UDP, any source); TCP `18261` (health) only on `127.0.0.1` and `10.0.1.1`, dropped from the internet by the host firewall (see below) |
 | DNS | `udp.hamqso.app` A/AAAA to the VPS, **not proxied** (UDP) |
+| Domain | Coolify, service `udpingest`: `https://udp.hamqso.app:18261` (the `:18261` is the port Traefik calls). Only `https://udp.hamqso.app/health` answers, every other path 404 |
 | Files | `ulimits.nofile` 16384 (10,000 sockets + HTTP); volume `udpingest-spool` on `/data` |
-| Secrets | `SUPABASE_SECRET_KEY` (the secret key of the project); optional `UPTIME_KUMA_PUSH_URL` |
+| Secrets | `SUPABASE_SECRET_KEY` (the secret key of the project); `UPTIME_KUMA_PUSH_URL` stays empty (the monitor reads `/health`) |
 | Database | migration `20270101000100_f261_udp_ingest.sql` of `ham_qso_supabase`, before the service |
 
 Before the first deploy, check that nothing on the host uses the range or the health port:
 `ss -Hlnu | awk '{print $4}' | grep -E ':(2[0-9]{4})$'` and `ss -Hlnt | grep ':18261 '` (empty).
+
+### /health through Coolify
+
+The container is on the host network, so Traefik (`coolify-proxy`, on Docker networks) reaches it at
+`host.docker.internal`, which inside the proxy is `10.0.1.1` (`docker0`). The service listens for `/health` on
+`127.0.0.1` (the Docker healthcheck) and on `10.0.1.1` (`Ingest__HealthAddresses` in the compose), never on every
+interface. The host firewall also drops TCP 18261 from the internet (`/etc/iptables/rules.v4`, see
+[operations.md](operations.md#host-firewall-udp-ingest)), so the only way in is Traefik, with TLS, and only `/health`.
+If `docker0` ever gets another address (Docker `default-address-pools`), set `UDPINGEST_HEALTH_ADDRESSES` in Coolify
+to `127.0.0.1,<new address>`: until then the log says `/health not on …` and `https://udp.hamqso.app/health` answers
+502 (the UDP ports keep working).
 
 ## Configuration
 
@@ -72,16 +84,21 @@ Before the first deploy, check that nothing on the host uses the range or the he
 | `Ingest:MaxPending` | 10,000 | QSO waiting for Supabase |
 | `Ingest:RetryInterval`, `PortsRefresh`, `SeenFlush` | 30 s, 30 s, 1 min | |
 | `Ingest:SpoolPath` | `/data/spool.jsonl` in the image | empty: QSO waiting at stop are lost and reported |
-| `Ingest:PushUrl` | empty | Uptime Kuma push |
-| `Ingest:HealthPort` | 18261 | `127.0.0.1` only |
+| `Ingest:PushUrl` | empty | Uptime Kuma push (not used: the monitor reads `/health`) |
+| `Ingest:HealthPort` | 18261 | |
+| `Ingest:HealthAddresses` | empty (compose: `127.0.0.1,10.0.1.1`) | where `/health` listens besides `127.0.0.1`; never `0.0.0.0` or `::`; an address the host does not have is skipped with a warning (the UDP ports start anyway) |
 
 ## Monitoring
 
-- `GET http://127.0.0.1:18261/health` on the host: ports open, active ports, QSO waiting, errors waiting, the packet
+- `GET https://udp.hamqso.app/health` (or `http://127.0.0.1:18261/health` on the host): ports open, active ports,
+  `backend` (`ok` while Supabase answered in the last two minutes, else `failing`), QSO waiting, errors waiting, the packet
   counters (`received`, `global_limit`, `address_blocked`, `port_flood`, `inactive_port`, `ignored`, `known`, `qsos`,
   `qso_limit`, `dropped`), the results of Supabase and `backend_ok_at`. 503 when no port listens (the Docker
   healthcheck); fewer ports than the range are reported as `log_ingest_bind_failed`.
-- Uptime Kuma (`PushUrl`): a push every `SeenFlush` only while Supabase answered in the last two minutes.
+- Uptime Kuma (Aurora): monitor **HamQSO_UDPIngest**, type **HTTP(s) - Keyword** on `https://udp.hamqso.app/health`,
+  keyword `"backend":"ok"`, 60 s, 2 retries, notification AuroraStatus, certificate expiry on. Down: the service is down
+  or has no port open (503), Supabase has not answered for two minutes, or the proxy route is gone. The push
+  (`PushUrl`) is still in the code, unused.
 - Errors: the backoffice, issues of origin `server`, function `log_ingest` (`log_ingest_backend_unavailable`,
   `log_ingest_qso_rejected`, `log_ingest_outbox_full`, `log_ingest_lost_on_stop`, `log_ingest_bind_failed`, …), and
   `log_ports_low` when fewer than 1000 ports are free.

@@ -56,7 +56,13 @@ internal sealed class IngestOptions
     /// <summary>Uptime Kuma push URL, called every minute while the backend answers. Empty: off.</summary>
     public string PushUrl { get; set; } = "";
 
-    /// <summary>The /health port, on 127.0.0.1 only (the container runs on the host network).</summary>
+    /// <summary>The /health port, on 127.0.0.1 and <see cref="HealthAddresses"/> (the container runs on the host network).</summary>
     [Range(1024, 65535)]
     public int HealthPort { get; set; } = 18261;
+
+    /// <summary>
+    /// Addresses of the host where /health listens besides 127.0.0.1, comma separated: the one the proxy reaches
+    /// (docker0, host.docker.internal of coolify-proxy) for https://udp.hamqso.app/health. Never 0.0.0.0 or ::.
+    /// </summary>
+    public string HealthAddresses { get; set; } = "";
 }

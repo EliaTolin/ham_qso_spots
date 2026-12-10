@@ -1,7 +1,9 @@
 # F261: Coolify application HamQSO_UDPIngest (udp.hamqso.app), see docs/udp-ingest.md.
 # Host network: 10,000 UDP ports published through docker-proxy would cost 10,000 processes, and the real client
-# address is needed for the limits. No domain in Coolify (no HTTP service): udp.hamqso.app is only a DNS A/AAAA record
-# of the host. /health listens on 127.0.0.1:18261 of the host.
+# address is needed for the limits. The UDP ports need no proxy: udp.hamqso.app is a DNS record of the host.
+# /health listens on 127.0.0.1:18261 (healthcheck) and on 10.0.1.1:18261, docker0 of the host = host.docker.internal of
+# coolify-proxy: the domain https://udp.hamqso.app:18261 in Coolify gives https://udp.hamqso.app/health (Uptime Kuma).
+# Never on 0.0.0.0; the host firewall drops TCP 18261 from the internet anyway (docs/operations.md).
 services:
   udpingest:
     build:
@@ -16,6 +18,7 @@ services:
     environment:
       Supabase__SecretKey: ${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY is required}
       Ingest__PushUrl: ${UPTIME_KUMA_PUSH_URL:-}
+      Ingest__HealthAddresses: ${UDPINGEST_HEALTH_ADDRESSES:-127.0.0.1,10.0.1.1}
     volumes:
       - udpingest-spool:/data
     stop_grace_period: 30s

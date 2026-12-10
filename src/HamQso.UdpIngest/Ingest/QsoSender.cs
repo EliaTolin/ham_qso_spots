@@ -6,9 +6,18 @@ namespace HamQso.UdpIngest.Ingest;
 /// <summary>When the backend last answered, for /health and the Uptime Kuma push.</summary>
 internal sealed class BackendStatus(TimeProvider time)
 {
+    /// <summary>Longer than PortsRefresh (30 s), which asks the backend even when no QSO arrives.</summary>
+    public static readonly TimeSpan OkFor = TimeSpan.FromMinutes(2);
+
     private long lastOkTicks;
 
     public DateTimeOffset? LastOk => Interlocked.Read(ref lastOkTicks) is var t and > 0 ? new DateTimeOffset(t, TimeSpan.Zero) : null;
+
+    /// <summary>The backend answered in the last <see cref="OkFor"/>.</summary>
+    public bool IsOk => LastOk is { } ok && time.GetUtcNow() - ok <= OkFor;
+
+    /// <summary>"backend" of /health, the keyword of the Uptime Kuma monitor: "ok" or "failing".</summary>
+    public string Health => IsOk ? "ok" : "failing";
 
     public void Ok() => Interlocked.Exchange(ref lastOkTicks, time.GetUtcNow().UtcTicks);
 }

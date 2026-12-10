@@ -1,3 +1,5 @@
+using HamQso.Spots.Infrastructure.Alerts;
+using HamQso.Spots.Infrastructure.Http;
 using HamQso.UdpIngest;
 using HamQso.UdpIngest.Ingest;
 using HamQso.UdpIngest.Limits;
@@ -10,7 +12,7 @@ using Microsoft.Extensions.Options;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOptions<IngestOptions>().BindConfiguration(IngestOptions.Section).ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddOptions<SupabaseOptions>().BindConfiguration(SupabaseOptions.Section)
-    .Validate(o => !string.IsNullOrWhiteSpace(o.SecretKey), "Supabase:SecretKey is required (SUPABASE_SECRET_KEY)").ValidateOnStart();
+    .Validate(o => o.HasSecretKey, "Supabase:SecretKey is required (SUPABASE_SECRET_KEY)").ValidateOnStart();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<IngestOptions>>().Value);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(sp => new IngestLimits(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IngestOptions>()));
@@ -21,12 +23,9 @@ builder.Services.AddSingleton<SeenTracker>();
 builder.Services.AddSingleton<ErrorReporter>();
 builder.Services.AddSingleton<BackendStatus>();
 builder.Services.AddSingleton<PacketHandler>();
-// Both clients call only our own services (Supabase, Uptime Kuma): no cookies, no trace headers all the same.
-static SocketsHttpHandler QuietHandler() => new() { UseCookies = false, ActivityHeadersPropagator = null };
-builder.Services.AddHttpClient<IIngestApi, SupabaseIngestApi>(c => c.Timeout = TimeSpan.FromSeconds(15))
-    .ConfigurePrimaryHttpMessageHandler(QuietHandler);
-builder.Services.AddHttpClient(HousekeepingWorker.PushClient, c => c.Timeout = TimeSpan.FromSeconds(10))
-    .ConfigurePrimaryHttpMessageHandler(QuietHandler);
+// Both clients call only our own services (Supabase, Uptime Kuma): the handler of the spots server all the same (B361).
+builder.Services.AddHttpClient<IIngestApi, SupabaseIngestApi>(c => c.Timeout = TimeSpan.FromSeconds(15)).AsOutbound();
+builder.Services.AddHttpClient(HousekeepingWorker.PushClient, c => c.Timeout = TimeSpan.FromSeconds(10)).AsOutbound();
 // Hosted services stop in reverse order: the sender is registered first so it stops last, after the listener has
 // stopped adding QSOs, and its spool holds everything still waiting.
 builder.Services.AddSingleton<QsoSender>();

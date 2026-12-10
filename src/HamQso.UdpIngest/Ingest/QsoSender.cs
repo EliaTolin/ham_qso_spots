@@ -111,6 +111,15 @@ internal sealed partial class QsoSender(
     {
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
         SaveSpool();
+        // A QSO lost or a spool not written: said now, the housekeeping has already stopped.
+        try
+        {
+            await errors.FlushAsync(api, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Out of time to stop: they stay in the log of the container.
+        }
     }
 
     private void LoadSpool()

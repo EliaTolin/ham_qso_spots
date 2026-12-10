@@ -61,11 +61,7 @@ internal sealed partial class HousekeepingWorker(
         {
             await seen.FlushAsync(api, cancellationToken).ConfigureAwait(false);
         }
-        catch (BackendUnavailableException e)
-        {
-            errors.Report("log_ingest_seen", e.GetType().Name, e.Message, "HousekeepingWorker.FlushAsync");
-        }
-        catch (BackendRejectedException e)
+        catch (Exception e) when (e is BackendUnavailableException or BackendRejectedException)
         {
             errors.Report("log_ingest_seen", e.GetType().Name, e.Message, "HousekeepingWorker.FlushAsync");
         }

@@ -5,10 +5,12 @@ WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/HamQso.Spots.Domain/HamQso.Spots.Domain.csproj src/HamQso.Spots.Domain/
 COPY src/HamQso.Spots.Application/HamQso.Spots.Application.csproj src/HamQso.Spots.Application/
+COPY src/HamQso.Spots.Infrastructure/HamQso.Spots.Infrastructure.csproj src/HamQso.Spots.Infrastructure/
 COPY src/HamQso.UdpIngest/HamQso.UdpIngest.csproj src/HamQso.UdpIngest/
 RUN dotnet restore src/HamQso.UdpIngest/HamQso.UdpIngest.csproj
 COPY src/HamQso.Spots.Domain/ src/HamQso.Spots.Domain/
 COPY src/HamQso.Spots.Application/ src/HamQso.Spots.Application/
+COPY src/HamQso.Spots.Infrastructure/ src/HamQso.Spots.Infrastructure/
 COPY src/HamQso.UdpIngest/ src/HamQso.UdpIngest/
 RUN dotnet publish src/HamQso.UdpIngest/HamQso.UdpIngest.csproj -c Release -o /app --no-restore
 

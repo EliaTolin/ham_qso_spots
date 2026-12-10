@@ -88,10 +88,11 @@ public sealed class QsoSenderTests : IDisposable
             server.Time.Advance(TimeSpan.FromSeconds(30));
             await Task.Delay(20, TestContext.Current.CancellationToken);
         }
+        var attempts = calls;
         await sender.StopAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("K1ABC", (string?)Assert.Single(server.Api.Ingested).Qso["call"]);
-        Assert.Equal(3, calls);
+        Assert.Equal(3, attempts);
     }
 
     [Fact]
@@ -133,6 +134,18 @@ public sealed class QsoSenderTests : IDisposable
         server.Api.Fail = () => null;
         await server.Errors.FlushAsync(server.Api, TestContext.Current.CancellationToken);
         Assert.Contains(server.Api.Errors, e => Code(e) == "log_ingest_lost_on_stop");
+    }
+
+    [Fact]
+    public async Task The_errors_of_the_stop_are_sent_before_the_server_exits()
+    {
+        var server = new Server();
+        server.Outbox.TryAdd(Qso("K1ABC"));
+
+        await server.Sender().StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains(server.Api.Errors, e => Code(e) == "log_ingest_lost_on_stop");
+        Assert.Equal(0, server.Errors.Waiting);
     }
 
     [Fact]

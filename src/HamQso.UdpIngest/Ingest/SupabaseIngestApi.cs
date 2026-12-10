@@ -2,38 +2,35 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HamQso.Spots.Infrastructure.Alerts;
+using HamQso.Spots.Infrastructure.Supabase;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.UdpIngest.Ingest;
 
-/// <summary>Configuration section "Supabase": the project and its secret key (Coolify: SUPABASE_SECRET_KEY).</summary>
-internal sealed class SupabaseOptions
-{
-    public const string Section = "Supabase";
-
-    public Uri Url { get; set; } = new("https://mpyvdejoqfgsupiqtkcp.supabase.co");
-
-    public string SecretKey { get; set; } = "";
-}
-
-/// <summary>The F261 RPCs through PostgREST, with the secret key (service_role).</summary>
+/// <summary>
+/// The F261 RPCs through PostgREST, with the secret key (service_role): the configuration "Supabase" of the spots
+/// server (<see cref="SupabaseOptions"/>; Coolify: SUPABASE_SECRET_KEY).
+/// </summary>
 internal sealed class SupabaseIngestApi(HttpClient http, IOptions<SupabaseOptions> options) : IIngestApi
 {
     public async Task<IReadOnlySet<int>> ActivePortsAsync(CancellationToken cancellationToken)
     {
         var ports = new HashSet<int>();
-        // PostgREST answers at most 1000 rows: read in pages, ordered by port.
-        for (var offset = 0; ; offset += 1000)
+        try
         {
-            using var rows = await CallAsync($"log_ports_active?order=port&limit=1000&offset={offset}", new JsonObject(), cancellationToken).ConfigureAwait(false);
-            var page = 0;
-            foreach (var row in rows.RootElement.EnumerateArray())
+            await SupabaseRpcPages.ReadRowsAsync(http, options.Value, "rest/v1/rpc/log_ports_active", "port", row =>
             {
-                page++;
-                if (row.TryGetProperty("port", out var p) && p.TryGetInt32(out var port)) ports.Add(port);
-            }
-            if (page < 1000) return ports;
+                if (row.TryGetProperty("port", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var port)) ports.Add(port);
+            }, cancellationToken).ConfigureAwait(false);
         }
+        catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
+                                      || e is TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            // The list is kept as it is and asked again: the reason goes to the error tracking.
+            throw new BackendUnavailableException($"log_ports_active: {e.Message}", e);
+        }
+        return ports;
     }
 
     public async Task<string> IngestQsoAsync(PendingQso qso, CancellationToken cancellationToken)
@@ -84,7 +81,18 @@ internal sealed class SupabaseIngestApi(HttpClient http, IOptions<SupabaseOption
         using (response)
         {
             var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccessStatusCode) return JsonDocument.Parse(text.Length == 0 ? "null" : text);
+            if (response.IsSuccessStatusCode)
+            {
+                try
+                {
+                    return JsonDocument.Parse(text.Length == 0 ? "null" : text);
+                }
+                catch (JsonException e)
+                {
+                    // A proxy page instead of PostgREST: a setup problem, the QSO is kept and sent again.
+                    throw new BackendUnavailableException($"{rpc}: not JSON: {Short(text)}", e);
+                }
+            }
             var status = (int)response.StatusCode;
             var detail = $"{rpc}: HTTP {status} {Short(text)}";
             // A key refused or a function not deployed yet is a setup problem: keep the QSO and retry.

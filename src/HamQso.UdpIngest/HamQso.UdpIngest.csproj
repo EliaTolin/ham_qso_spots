@@ -4,6 +4,8 @@
     <InternalsVisibleTo Include="HamQso.UdpIngest.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../HamQso.Spots.Application/HamQso.Spots.Application.csproj" />
+    <!-- Infrastructure for what the spots server already has: the outbound handler (B361), the Supabase options and
+         the paged RPC read. -->
+    <ProjectReference Include="../HamQso.Spots.Infrastructure/HamQso.Spots.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

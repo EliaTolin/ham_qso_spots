@@ -72,7 +72,7 @@ internal sealed partial class HousekeepingWorker(
     /// <summary>Uptime Kuma: "up" only while the backend answered in the last two minutes.</summary>
     private async Task PushAsync(CancellationToken cancellationToken)
     {
-        if (options.PushUrl.Length == 0 || backend.LastOk is not { } ok || time.GetUtcNow() - ok > TimeSpan.FromMinutes(2)) return;
+        if (options.PushUrl.Length == 0 || !backend.IsOk) return;
         try
         {
             using var response = await httpClients.CreateClient(PushClient).GetAsync(new Uri(options.PushUrl), cancellationToken).ConfigureAwait(false);

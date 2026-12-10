@@ -42,7 +42,17 @@ Options are validated at startup: a missing required value stops the server with
 
 The VOACAP service of the coverage test (F71) is a separate Coolify application from this repo (`voacap/Dockerfile`, `https://voacap.hamqso.app`): see [voacap/README.md](../voacap/README.md#deploy-coolify).
 
-The UDP ingest service (F261, `udp.hamqso.app`, UDP 20000–29999) is another separate Coolify application, **HamQSO_UDPIngest** (`deploy/udpingest/compose.yaml`): see [udp-ingest.md](udp-ingest.md#deploy).
+The UDP ingest service (F261, `udp.hamqso.app`, UDP 20000–29999) is another separate Coolify application, **HamQSO_UDPIngest** (`deploy/udpingest/compose.yaml`): see [udp-ingest.md](udp-ingest.md#deploy). Its only public HTTP is `https://udp.hamqso.app/health` (Coolify domain `https://udp.hamqso.app:18261` on the service `udpingest`).
+
+### Host firewall (UDP ingest)
+
+The UDP ingest is on the host network, with `/health` on `10.0.1.1:18261` for Traefik. The host drops TCP 18261 from the internet, next to the rules for port 111 in `/etc/iptables/rules.v4` (loaded at boot by `netfilter-persistent`; never save the Docker chains there):
+
+```
+-A INPUT -i enp0s6 -p tcp -m tcp --dport 18261 -j DROP
+```
+
+Check from outside: `nc -z -w5 <VPS address> 18261` must fail, `curl https://udp.hamqso.app/health` must answer.
 
 ## Secrets
 
@@ -72,6 +82,8 @@ Uptime Kuma (Aurora), monitors of type **HTTP(s) - Keyword** on `https://spot.ha
 | HamQSO_Archivio | `"archive":"ok"` | Postgres down: no news (no seq) and no lists |
 | HamQSO_RBN (to add, F71) | `"rbn":"ok"` | the RBN connection is down: no coverage test spots, no "listening" skimmers (the forecast falls back to the country, the test still runs) |
 | HamQSO_Stazioni (to add, F257) | `"stations":"ok"` | LoTW, eQSL AG or PSKReporter not downloaded for too long: the app shows older data, nothing urgent |
+
+The UDP ingest has its own monitor, **HamQSO_UDPIngest**, on `https://udp.hamqso.app/health` with keyword `"backend":"ok"`: see [udp-ingest.md](udp-ingest.md#monitoring).
 
 `/health` answers 200 also when Degraded, so a plain HTTP monitor would not see these. A monitor on `"status":"Healthy"` is not used: one telnet node reconnecting for a few minutes is normal and would page.
 

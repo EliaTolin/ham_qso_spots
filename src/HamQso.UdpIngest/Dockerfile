@@ -23,7 +23,7 @@ RUN mkdir /data && chown "$APP_UID" /data
 ENV ASPNETCORE_HTTP_PORTS= \
     Ingest__SpoolPath=/data/spool.jsonl
 USER $APP_UID
-# UDP 20000-29999 (the personal ports) on the host network; /health on 127.0.0.1:18261 only.
+# UDP 20000-29999 (the personal ports) on the host network; /health on 127.0.0.1:18261 and on Ingest__HealthAddresses (the proxy), never 0.0.0.0.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:18261/health || exit 1
 ENTRYPOINT ["dotnet", "HamQso.UdpIngest.dll"]

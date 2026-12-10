@@ -50,7 +50,7 @@ It is a separate service from the spot server: its own image, its own Coolify ap
 | DNS | `udp.hamqso.app` A/AAAA to the VPS, **not proxied** (UDP) |
 | Files | `ulimits.nofile` 16384 (10,000 sockets + HTTP); volume `udpingest-spool` on `/data` |
 | Secrets | `SUPABASE_SECRET_KEY` (the secret key of the project); optional `UPTIME_KUMA_PUSH_URL` |
-| Database | migration `20261231235900_f261_udp_ingest.sql` of `ham_qso_supabase`, before the service |
+| Database | migration `20270101000100_f261_udp_ingest.sql` of `ham_qso_supabase`, before the service |
 
 Before the first deploy, check that nothing on the host uses the range or the health port:
 `ss -Hlnu | awk '{print $4}' | grep -E ':(2[0-9]{4})$'` and `ss -Hlnt | grep ':18261 '` (empty).

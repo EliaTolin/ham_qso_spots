@@ -47,6 +47,21 @@ internal sealed class SupabaseIngestApi(HttpClient http, IOptions<SupabaseOption
         return result.RootElement.TryGetProperty("result", out var r) ? r.GetString() ?? "" : "";
     }
 
+    public async Task<string?> StrayAsync(StrayQso stray, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stray);
+        var body = new JsonObject
+        {
+            ["p_port"] = stray.Port,
+            ["p_program"] = stray.Program,
+            ["p_station"] = stray.Station,
+            ["p_format"] = stray.Format,
+        };
+        using var result = await CallAsync("log_ingest_stray", body, cancellationToken).ConfigureAwait(false);
+        return result.RootElement.ValueKind == JsonValueKind.Object && result.RootElement.TryGetProperty("kind", out var k)
+               && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+    }
+
     public async Task SeenAsync(JsonObject seen, CancellationToken cancellationToken)
     {
         using var _ = await CallAsync("log_ports_seen", new JsonObject { ["p_seen"] = seen.DeepClone() }, cancellationToken).ConfigureAwait(false);

@@ -22,7 +22,9 @@ internal enum PacketVerdict
 /// <item>an address that sends to more than AddressMaxPorts ports in an hour (someone scanning the range) is
 ///   ignored for AddressBlock (IPv6 counted by /64, <see cref="AddressKey"/>);</item>
 /// <item>a port: PortPacketsPerMinute packets a minute (WSJT-X sends a status a second and a heartbeat every 15 s);</item>
-/// <item>QSO to log on a port: PortQsosPerMinute a minute and PortQsosPerDay a UTC day (<see cref="TryQso"/>).</item>
+/// <item>QSO to log on a port: PortQsosPerMinute a minute and PortQsosPerDay a UTC day (<see cref="TryQso"/>);</item>
+/// <item>a stray alert (a QSO on a port that is not active): one call an hour for each port and base callsign
+///   (<see cref="TryStray"/>).</item>
 /// </list>
 /// A source that sent a packet of a logging program to a port (<see cref="Trust"/>) is, on that port, for
 /// TrustedFor: never blocked as a scanner, and counted apart with ten times the packets a minute. So a flood of
@@ -33,12 +35,14 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
 {
     private static readonly TimeSpan AddressWindow = TimeSpan.FromHours(1);
     private static readonly TimeSpan TrustedFor = TimeSpan.FromHours(24);
+    internal static readonly TimeSpan StrayEvery = TimeSpan.FromHours(1);
     private const int TrustedPacketsFactor = 10;
 
     private readonly Lock gate = new();
     private readonly Dictionary<int, PortCounters> ports = [];
     private readonly Dictionary<string, AddressState> addresses = new(StringComparer.Ordinal);
     private readonly Dictionary<(int Port, string Address), DateTimeOffset> trusted = [];
+    private readonly Dictionary<(int Port, string BaseCallsign), DateTimeOffset> strays = [];
     private long globalSecond = -1;
     private int globalCount;
     private DateTimeOffset lastSweep = DateTimeOffset.MinValue;
@@ -131,6 +135,23 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
         }
     }
 
+    /// <summary>
+    /// The stray alert of <paramref name="baseCallsign"/> on <paramref name="port"/> can be sent: false when it was in
+    /// the last <see cref="StrayEvery"/>, or when MaxTrackedAddresses pairs are already waiting their hour.
+    /// </summary>
+    public bool TryStray(int port, string baseCallsign)
+    {
+        var now = time.GetUtcNow();
+        lock (gate)
+        {
+            Sweep(now);
+            if (strays.TryGetValue((port, baseCallsign), out var at) && at > now - StrayEvery) return false;
+            if (strays.Count >= options.MaxTrackedAddresses && !strays.ContainsKey((port, baseCallsign))) return false;
+            strays[(port, baseCallsign)] = now;
+            return true;
+        }
+    }
+
     private PortCounters Counters(int port)
     {
         if (!ports.TryGetValue(port, out var c)) ports[port] = c = new PortCounters();
@@ -166,7 +187,7 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
         return false;
     }
 
-    /// <summary>Once a minute: forgets the addresses neither blocked nor seen in the last hour, and the expired trust.</summary>
+    /// <summary>Once a minute: forgets the addresses neither blocked nor seen in the last hour, the expired trust and stray hours.</summary>
     private void Sweep(DateTimeOffset now)
     {
         if (now - lastSweep < TimeSpan.FromMinutes(1)) return;
@@ -180,6 +201,10 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
         foreach (var pair in trusted.Where(t => t.Value <= now).Select(t => t.Key).ToArray())
         {
             trusted.Remove(pair);
+        }
+        foreach (var pair in strays.Where(s => s.Value <= now - StrayEvery).Select(s => s.Key).ToArray())
+        {
+            strays.Remove(pair);
         }
     }
 

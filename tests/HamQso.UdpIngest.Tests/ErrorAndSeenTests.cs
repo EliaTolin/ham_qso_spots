@@ -38,11 +38,11 @@ public class ErrorAndSeenTests
     {
         var server = new Server();
         server.Seen.Packet(20001, "WSJT-X", server.Time.GetUtcNow());
-        server.Seen.RefusedLimit("WSJT-X", "wsjtx");
+        server.Seen.RefusedLimit(20001, "WSJT-X", "wsjtx");
         server.Api.Fail = () => new BackendUnavailableException("down");
 
         await Assert.ThrowsAsync<BackendUnavailableException>(() => server.Seen.FlushAsync(server.Api, TestContext.Current.CancellationToken));
-        server.Seen.RefusedLimit("WSJT-X", "wsjtx");
+        server.Seen.RefusedLimit(20001, "WSJT-X", "wsjtx");
         server.Api.Fail = () => null;
         await server.Seen.FlushAsync(server.Api, TestContext.Current.CancellationToken);
 

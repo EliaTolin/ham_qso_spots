@@ -40,7 +40,7 @@ public class PacketHandlerTests
     }
 
     [Fact]
-    public void A_port_without_an_account_drops_the_packet_unread()
+    public void A_port_without_an_account_never_logs_the_QSO()
     {
         var server = new Server();
         server.Directory.Set(new HashSet<int> { 20001 });

@@ -26,6 +26,7 @@ internal static class Reported
 internal sealed class FakeIngestApi : IIngestApi
 {
     public List<PendingQso> Ingested { get; } = [];
+    public List<StrayQso> Strays { get; } = [];
     public List<JsonObject> Seen { get; } = [];
     public List<JsonObject> Errors { get; } = [];
     public HashSet<int> Active { get; set; } = [];
@@ -34,6 +35,8 @@ internal sealed class FakeIngestApi : IIngestApi
     public Func<Exception?> Fail { get; set; } = () => null;
 
     public string Result { get; set; } = "saved";
+
+    public string? StrayKind { get; set; } = "wrong";
 
     public Task<IReadOnlySet<int>> ActivePortsAsync(CancellationToken cancellationToken)
     {
@@ -46,6 +49,13 @@ internal sealed class FakeIngestApi : IIngestApi
         Throw();
         Ingested.Add(qso);
         return Task.FromResult(Result);
+    }
+
+    public Task<string?> StrayAsync(StrayQso stray, CancellationToken cancellationToken)
+    {
+        Throw();
+        Strays.Add(stray);
+        return Task.FromResult(StrayKind);
     }
 
     public Task SeenAsync(JsonObject seen, CancellationToken cancellationToken)
@@ -77,7 +87,8 @@ internal sealed class Server
         Limits = new IngestLimits(Time, Options);
         Outbox = new QsoOutbox(Options);
         Errors = new ErrorReporter(Time, NullLogger<ErrorReporter>.Instance);
-        Handler = new PacketHandler(Limits, Directory, Outbox, Seen, Stats, Errors, Time);
+        StraySender = new StraySender(Api, Seen, NullLogger<StraySender>.Instance);
+        Handler = new PacketHandler(Limits, Directory, Outbox, StraySender, Seen, Stats, Errors, Time);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero));
@@ -90,6 +101,13 @@ internal sealed class Server
     public ErrorReporter Errors { get; }
     public PacketHandler Handler { get; }
     public FakeIngestApi Api { get; } = new();
+    public StraySender StraySender { get; }
+
+    /// <summary>Sends the stray alerts waiting, as the background loop does.</summary>
+    public async Task SendStraysAsync()
+    {
+        while (StraySender.TryTake(out var stray)) await StraySender.SendAsync(stray, TestContext.Current.CancellationToken);
+    }
 
     public QsoSender Sender() => new(Outbox, Api, Errors, Seen, new BackendStatus(Time), Options, Time, NullLogger<QsoSender>.Instance);
 }

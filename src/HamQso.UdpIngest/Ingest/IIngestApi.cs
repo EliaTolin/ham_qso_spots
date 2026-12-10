@@ -20,6 +20,9 @@ internal interface IIngestApi
     /// <summary>log_ingest_qso: the result (saved, duplicate, refused_...).</summary>
     Task<string> IngestQsoAsync(PendingQso qso, CancellationToken cancellationToken);
 
+    /// <summary>log_ingest_stray: the kind of alert (old, wrong) or null when nobody is to be told.</summary>
+    Task<string?> StrayAsync(StrayQso stray, CancellationToken cancellationToken);
+
     /// <summary>log_ports_seen: last packet of the ports and counters of what never reached the backend.</summary>
     Task SeenAsync(JsonObject seen, CancellationToken cancellationToken);
 

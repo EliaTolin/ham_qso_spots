@@ -1,4 +1,5 @@
 using System.Net;
+using HamQso.Spots.Domain.Callsigns;
 using HamQso.UdpIngest.Ingest;
 using HamQso.UdpIngest.Limits;
 using HamQso.UdpIngest.Parsing;
@@ -22,7 +23,7 @@ internal sealed class PortDirectory
 /// <summary>What happened to the packets, for /health and the logs.</summary>
 internal sealed class PacketStats
 {
-    private long received, globalLimit, addressBlocked, portFlood, inactivePort, ignored, known, qsos, qsoLimit, dropped;
+    private long received, globalLimit, addressBlocked, portFlood, inactivePort, ignored, known, qsos, qsoLimit, dropped, strays;
 
     public long Received => Interlocked.Read(ref received);
 
@@ -46,6 +47,8 @@ internal sealed class PacketStats
 
     public void Dropped() => Interlocked.Increment(ref dropped);
 
+    public void Stray() => Interlocked.Increment(ref strays);
+
     public Dictionary<string, long> Snapshot() => new(StringComparer.Ordinal)
     {
         ["received"] = Received,
@@ -58,6 +61,7 @@ internal sealed class PacketStats
         ["qsos"] = Interlocked.Read(ref qsos),
         ["qso_limit"] = Interlocked.Read(ref qsoLimit),
         ["dropped"] = Interlocked.Read(ref dropped),
+        ["strays"] = Interlocked.Read(ref strays),
     };
 }
 
@@ -73,13 +77,15 @@ internal enum PacketOutcome
 
 /// <summary>
 /// F261: one UDP packet that arrived on a personal port. Limits first (unread when over), then the port must be
-/// active, then the format (a known one makes the source trusted on the port, <see cref="IngestLimits.Trust"/>); each QSO within the port's QSO limits goes to the <see cref="QsoOutbox"/>. Nothing is ever
-/// sent back: this class has no socket.
+/// active, then the format (a known one makes the source trusted on the port, <see cref="IngestLimits.Trust"/>); each QSO within the port's QSO limits goes to the <see cref="QsoOutbox"/>. A QSO on a port
+/// that is not active is never logged: only its station callsign is read, for the "old or wrong port" alert
+/// (<see cref="Stray"/>). Nothing is ever sent back: this class has no socket.
 /// </summary>
 internal sealed class PacketHandler(
     IngestLimits limits,
     PortDirectory directory,
     QsoOutbox outbox,
+    StraySender strays,
     SeenTracker seen,
     PacketStats stats,
     ErrorReporter errors,
@@ -100,8 +106,12 @@ internal sealed class PacketHandler(
             case PacketVerdict.AddressBlocked: return PacketOutcome.AddressBlocked;
             case PacketVerdict.PortFlood: return PacketOutcome.PortFlood;
         }
-        if (!directory.IsActive(port)) return PacketOutcome.InactivePort;
         var decoded = Decode(port, packet);
+        if (!directory.IsActive(port))
+        {
+            Stray(port, decoded);
+            return PacketOutcome.InactivePort;
+        }
         if (decoded?.Format is not { } format) return PacketOutcome.Ignored;
         limits.Trust(port, source);
         var now = time.GetUtcNow();
@@ -111,7 +121,7 @@ internal sealed class PacketHandler(
             if (!limits.TryQso(port))
             {
                 stats.QsoLimit();
-                seen.RefusedLimit(decoded.Program, format);
+                seen.RefusedLimit(port, decoded.Program, format);
                 continue;
             }
             if (!outbox.TryAdd(new PendingQso(port, decoded.Program, format, qso, now)))
@@ -125,6 +135,20 @@ internal sealed class PacketHandler(
             stats.Qso();
         }
         return PacketOutcome.Known;
+    }
+
+    /// <summary>
+    /// A packet of a known format on a port that is not active: its first QSO with a station callsign (heartbeats and
+    /// status have none) goes to log_ingest_stray, once an hour for the port and the base callsign. The source is
+    /// not trusted: the scanner limits already held.
+    /// </summary>
+    private void Stray(int port, DecodedPacket? decoded)
+    {
+        if (decoded?.Format is not { } format) return;
+        var station = decoded.Qsos.Select(q => (string?)q["station_callsign"]).FirstOrDefault(Callsign.IsPlausible);
+        if (station is null || !limits.TryStray(port, Callsign.Base(station))) return;
+        stats.Stray();
+        strays.Add(new StrayQso(port, decoded.Program, format, station.Trim().ToUpperInvariant()));
     }
 
     /// <summary>A packet the reader cannot handle is ignored and reported: it never stops the port.</summary>

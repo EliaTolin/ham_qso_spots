@@ -6,6 +6,8 @@
     <PackageReference Include="Dapper" />
     <PackageReference Include="MQTTnet" />
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <!-- Comes with Microsoft.IdentityModel.Tokens; 10.0.2 has GHSA-jhxf-6qff-p2jg (fixed in 11.0.1). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="PdfPig" />
     <PackageReference Include="Supabase.Functions" />

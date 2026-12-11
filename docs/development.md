@@ -40,7 +40,7 @@ Coverage on 29/10/2026: 97.9% (Domain 100%, Infrastructure 98.6%, Host 95.4%, Ap
 | Kind | Where | Notes |
 |---|---|---|
 | User stories | `Infrastructure.Tests/Stories` | An activation (self-spot, respot, band change, restart, next day), a SOTA activator, a DX station heard by three sources: real ingestion, real Postgres, real `GetSpots` |
-| Pure rules | `Domain.Tests` | Band plan: the 57 cases of `Fixtures/band_plan_cases.json`, a copy of `ham_qso_supabase/supabase/functions/_shared/band_plan_cases.json` (keep them identical; the app has the same file) |
+| Pure rules | `Domain.Tests` | Band plan: the 57 cases and the band edges (`bands`, `band_cases`, F285) of `Fixtures/band_plan_cases.json`, a copy of `ham_qso_supabase/supabase/functions/_shared/band_plan_cases.json` (keep them identical; the app has the same file) |
 | Use cases | `Application.Tests` | Fakes for every port; a fake store gives growing seqs as Postgres does |
 | Sources | `Infrastructure.Tests/Sources` | Real answers recorded on 27/10/2026 in `Fixtures/` plus malformed rows; telnet against a fake node on loopback |
 | Proxy and CORS | `Infrastructure.Tests/Proxy`, `Host.Tests/ProxyApiTests`, `Host.Tests/CorsTests` | Forwarding rules against a fake handler; the real Host and client against `FakeUpstream` (a service without CORS on loopback): headers, redirects, limits (user, client address from a trusted proxy only, server), timeouts, and a test that fails if a secret reaches the log |

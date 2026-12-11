@@ -1,13 +1,18 @@
 namespace HamQso.Spots.Domain.Radio;
 
-/// <summary>Amateur bands (kHz), same edges as the app (lib/common/utils/band.dart) and match_alerts.</summary>
+/// <summary>
+/// The amateur bands of the app (kHz, both edges included). F285 L01: the edges are the shared ones of
+/// ham_qso_supabase/supabase/functions/_shared/band_plan_cases.json ("bands" with app true), the same of the app, the
+/// log, match_alerts and the site; 60 m from 5060 kHz and 4 m 70-71 MHz everywhere. BandsTests checks them on the copy in
+/// Fixtures/.
+/// </summary>
 public static class Bands
 {
     private static readonly (string Label, double Min, double Max)[] All =
     [
         ("160m", 1800, 2000),
         ("80m", 3500, 4000),
-        ("60m", 5250, 5450),
+        ("60m", 5060, 5450),
         ("40m", 7000, 7300),
         ("30m", 10100, 10150),
         ("20m", 14000, 14350),
@@ -16,7 +21,7 @@ public static class Bands
         ("12m", 24890, 24990),
         ("10m", 28000, 29700),
         ("6m", 50000, 54000),
-        ("4m", 70000, 70500),
+        ("4m", 70000, 71000),
         ("2m", 144000, 148000),
         ("70cm", 420000, 450000),
         ("23cm", 1240000, 1300000),

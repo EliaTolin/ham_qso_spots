@@ -43,5 +43,5 @@ public static class AlertableSpots
         };
     }
 
-    public static bool IsFresh(Spot spot, DateTimeOffset now) => !spot.Qrt && now - spot.SpotTime <= Freshness;
+    public static bool IsFresh(Spot spot, DateTimeOffset now) => !spot.IsQrt() && now - spot.SpotTime <= Freshness;
 }

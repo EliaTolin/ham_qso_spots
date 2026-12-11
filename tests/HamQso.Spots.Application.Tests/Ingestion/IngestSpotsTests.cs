@@ -262,6 +262,16 @@ public sealed class IngestSpotsTests : IDisposable
     }
 
     [Fact]
+    public async Task F285_a_POTA_or_cluster_spot_whose_comment_says_QRT_triggers_no_alert_like_the_app_shows_it()
+    {
+        await Receive(Pota("1001", call: "K8RLE", comment: "qrt off to next peak"));
+        await Receive(Dx("JA1ABC", 14025.0, "DXFun", comment: "QRT tnx"));
+
+        Assert.Empty(alerts.Notified);
+        Assert.Equal(2, store.Saved.Count);
+    }
+
+    [Fact]
     public async Task F101_a_respot_from_a_telnet_backlog_is_not_sent()
     {
         await Receive(Dx("IU4VRB", 14074, "DXFun", minutesAgo: 1, spotter: "IK2ABC"));

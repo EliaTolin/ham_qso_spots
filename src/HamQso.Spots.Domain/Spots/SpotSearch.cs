@@ -83,7 +83,7 @@ public static partial class SpotSearch
         [.. Latest(InWindow(spots, now, FrequencyWindow)
                 .Where(s => s.FrequencyKhz > 0 && SpotOnFrequency.DistanceIfOnFrequency(khz, s) is not null),
                 s => s.Callsign.ToUpperInvariant())
-            .Where(s => !SpotOnFrequency.IsQrt(s))
+            .Where(s => !s.IsQrt())
             .OrderByDescending(s => Minute(s.SpotTime))
             .ThenBy(s => s.Program == SpotProgram.Rbn)
             .ThenBy(s => Math.Round(SpotOnFrequency.DistanceIfOnFrequency(khz, s)!.Value, DistanceDecimals))
@@ -105,7 +105,7 @@ public static partial class SpotSearch
                 .Where(s => s.Program is SpotProgram.Pota or SpotProgram.Sota or SpotProgram.Wwff
                     && string.Equals(s.Reference, r, StringComparison.OrdinalIgnoreCase)),
                 s => s.Band ?? "")
-            .Where(s => !SpotOnFrequency.IsQrt(s))
+            .Where(s => !s.IsQrt())
             .OrderByDescending(s => s.SpotTime)
             .ThenByDescending(s => s.Seq)
             .ThenBy(s => s.SpotKey, StringComparer.Ordinal)

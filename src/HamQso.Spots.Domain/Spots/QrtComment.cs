@@ -5,7 +5,7 @@ namespace HamQso.Spots.Domain.Spots;
 /// <summary>
 /// The spotter says the activator went QRT: "QRT" as a word in the comment
 /// ("qrt off to next peak", not "QRTX"). Same rule as the app's commentSaysQrt
-/// (lib/common/programs/qrt.dart, shared cases in on_frequency_cases.json).
+/// (lib/common/programs/qrt.dart, shared cases in on_frequency_cases.json). Spots use it through <see cref="Spot.IsQrt"/>.
 /// </summary>
 public static partial class QrtComment
 {

@@ -1,20 +1,33 @@
+using System.Text.Json;
 using HamQso.Spots.Domain.Callsigns;
 
 namespace HamQso.Spots.Domain.Tests.Callsigns;
 
 public class DxccTests
 {
+    /// <summary>Copy of ham_qso_supabase/supabase/functions/_shared/dxcc_prefix_cases.json (app, website, backend): keep identical.</summary>
+    public static TheoryData<string, int?, string?> SharedCases()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "dxcc_prefix_cases.json")));
+        var data = new TheoryData<string, int?, string?>();
+        foreach (var c in doc.RootElement.EnumerateArray())
+        {
+            var dxcc = c.GetProperty("dxcc");
+            data.Add(
+                c.GetProperty("call").GetString()!,
+                dxcc.ValueKind == JsonValueKind.Null ? null : dxcc.GetInt32(),
+                c.GetProperty("continent").GetString());
+        }
+        return data;
+    }
+
     [Theory]
-    [InlineData("IU4VRB", 248)]
-    [InlineData("IK2ABC/P", 248)]
-    [InlineData("EA8/IK2ABC", 29)]
-    [InlineData("K1ABC", 291)]
-    [InlineData("KG4AB", 105)]
-    [InlineData("KG4ABC", 291)]
-    [InlineData("DL1ABC-#", 230)]
-    [InlineData("K1ABC/MM", null)]
-    [InlineData("", null)]
-    public void Finds_the_entity_from_the_prefix(string call, int? expected) => Assert.Equal(expected, Dxcc.OfCallsign(call));
+    [MemberData(nameof(SharedCases))]
+    public void The_entity_is_the_same_as_in_the_app_and_the_backend(string call, int? dxcc, string? continent)
+    {
+        Assert.Equal(dxcc, Dxcc.OfCallsign(call));
+        Assert.Equal(continent, Dxcc.ContinentOf(Dxcc.OfCallsign(call)));
+    }
 
     [Theory]
     [InlineData(248, "EU")]

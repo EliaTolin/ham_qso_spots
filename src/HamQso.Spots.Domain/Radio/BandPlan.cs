@@ -140,8 +140,7 @@ public static partial class BandPlan
     private static string VoiceMode(double khz)
     {
         if ((khz >= 29520 && khz < 29700) || khz >= 145000) return "FM";
-        if (khz >= 5250 && khz < 5450) return "USB";
-        return khz < 10000 ? "LSB" : "USB";
+        return khz < 10000 && Bands.Of(khz) != "60m" ? "LSB" : "USB";
     }
 
     private enum Use

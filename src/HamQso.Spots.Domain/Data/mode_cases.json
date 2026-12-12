@@ -1,5 +1,5 @@
 {
-  "about": "F285 1.11 (L05, L06, L07): the modes. category: what a mode is (awards, spots, QSL received, alerts); digital voice is phone (Elia, F285 answer 4). contest: the contest mode compared for dupes (Cabrillo, FM is PH). key: what 'the same mode' is for dupes and confirmations, for an ADIF MODE and SUBMODE (FT4 and JS8 are not the same mode). Same file in ham_qso_flutter test/fixtures and ham_qso_website src/lib/__fixtures__; a copy in tests/database/f285_mode_cases_test.sql.",
+  "about": "F285 1.11 (L05, L06, L07): the modes. category: what a mode is (awards, spots, QSL received, alerts); digital voice is phone (Elia, F285 answer 4). contest: the contest mode compared for dupes (Cabrillo, FM is PH). key: what 'the same mode' is for dupes and confirmations, for an ADIF MODE and SUBMODE (FT4 and JS8 are not the same mode; a submode written as the mode, DMR or PSK31, is its ADIF mode, F285 1.14 on adif_modes.json). Same file in ham_qso_flutter test/fixtures and ham_qso_website src/lib/__fixtures__; a copy in tests/database/f285_mode_cases_test.sql.",
   "category": [
     {
       "mode": "CW",
@@ -390,6 +390,48 @@
     {
       "mode": "RTTY",
       "key": "RTTY"
+    },
+    {
+      "mode": "DMR",
+      "key": "DIGITALVOICE"
+    },
+    {
+      "mode": "C4FM",
+      "key": "DIGITALVOICE"
+    },
+    {
+      "mode": "FREEDV",
+      "key": "DIGITALVOICE"
+    },
+    {
+      "mode": "",
+      "submode": "DMR",
+      "key": "DIGITALVOICE"
+    },
+    {
+      "mode": "PSK31",
+      "key": "PSK"
+    },
+    {
+      "mode": "BPSK63",
+      "key": "PSK"
+    },
+    {
+      "mode": "JT65A",
+      "key": "JT65"
+    },
+    {
+      "mode": "PCW",
+      "key": "CW"
+    },
+    {
+      "mode": "MFSK",
+      "submode": "ft8",
+      "key": "FT8"
+    },
+    {
+      "mode": "JS8",
+      "key": "JS8"
     }
   ]
 }

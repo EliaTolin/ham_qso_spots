@@ -124,6 +124,14 @@ public class PacketDecoderTests
     }
 
     [Fact]
+    public void A_plain_ADIF_packet_in_Latin1_keeps_its_accents()
+    {
+        var p = Decode(Encoding.Latin1.GetBytes("<call:5>K1ABC <qso_date:8>20261015 <time_on:4>1200 <band:3>20m <mode:3>FT8 <name:6>Müller <eor>"));
+
+        Assert.Equal("Müller", (string?)Assert.Single(p.Qsos)["name"]);
+    }
+
+    [Fact]
     public void A_real_N1MM_contactinfo_is_one_QSO_with_tens_of_Hz_as_Hz()
     {
         var p = Decode(Packets.N1mmContact());

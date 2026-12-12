@@ -41,7 +41,7 @@ internal static class PacketDecoder
         var text = Encoding.UTF8.GetString(packet).TrimStart('﻿', ' ', '\t', '\r', '\n', '\0');
         if (text.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase)) return N1mm(text);
         if (text.StartsWith('{')) return Js8Call(text);
-        if (AdifReader.HasRecordEnd(text)) return Adif(text, null, PacketFormat.Adif);
+        if (AdifReader.HasRecordEnd(text)) return Adif(AdifReader.Read(packet), null, PacketFormat.Adif);
         if (text.Length > 1 && text[0] == '<' && char.IsLetter(text[1])) return N1mm(text);
         return DecodedPacket.Skip("unknown");
     }
@@ -52,13 +52,15 @@ internal static class PacketDecoder
         if (message is null) return DecodedPacket.Skip("wsjtx_malformed");
         var program = Program(message.Id) ?? "WSJT-X";
         if (message.LoggedAdif is null) return new DecodedPacket(PacketFormat.Wsjtx, program, [], null);
-        return Adif(message.LoggedAdif, program, PacketFormat.Wsjtx);
+        return Adif(AdifReader.Read(message.LoggedAdif), program, PacketFormat.Wsjtx);
     }
 
-    /// <summary>ADIF text: given the program, else the PROGRAMID of the header (or of the record), else "ADIF".</summary>
-    private static DecodedPacket Adif(string text, string? program, string format)
+    /// <summary>
+    /// ADIF read from the packet's bytes (a Latin-1 file is read right, F285 1.15): given the program, else the
+    /// PROGRAMID of the header (or of the record), else "ADIF".
+    /// </summary>
+    private static DecodedPacket Adif(AdifReader.Result adif, string? program, string format)
     {
-        var adif = AdifReader.Read(text);
         program ??= Program(adif.Header.GetValueOrDefault("PROGRAMID"))
                     ?? Program(adif.Records.Select(r => r.GetValueOrDefault("PROGRAMID")).FirstOrDefault(p => p is not null))
                     ?? "ADIF";
@@ -82,7 +84,7 @@ internal static class PacketDecoder
             }
             if (type.GetString() != "LOG.QSO") return new DecodedPacket(PacketFormat.Adif, Js8CallName, [], null);
             var adif = root.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            return Adif(adif ?? "", Js8CallName, PacketFormat.Adif);
+            return Adif(AdifReader.Read(adif ?? ""), Js8CallName, PacketFormat.Adif);
         }
         catch (JsonException)
         {

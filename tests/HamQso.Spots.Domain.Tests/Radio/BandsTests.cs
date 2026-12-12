@@ -5,7 +5,8 @@ namespace HamQso.Spots.Domain.Tests.Radio;
 
 /// <summary>
 /// F285 L01: one band table for the spots, the app, the server and the site, on the shared fixture
-/// ("bands" and "band_cases" of Fixtures/band_plan_cases.json). The spots list only the bands with app true.
+/// ("bands" and "band_cases" of Fixtures/band_plan_cases.json). The spots list only the bands with app true; the log of an
+/// ADIF record (F285 1.15) uses every band.
 /// </summary>
 public class BandsTests
 {
@@ -45,6 +46,19 @@ public class BandsTests
             var hz = c.GetProperty("hz").GetInt64();
             var band = c.GetProperty("band").GetString();
             Assert.True((band is not null && app.Contains(band) ? band : null) == Bands.Of(hz / 1000.0), $"{hz} Hz");
+        }
+    }
+
+    [Fact]
+    public void An_ADIF_record_is_in_every_band_of_the_fixture()
+    {
+        foreach (var (band, low, high, _) in FixtureBands())
+        {
+            var adif = band.ToUpperInvariant();
+            Assert.True(adif == Bands.AdifOf(low), $"{band} low");
+            Assert.True(adif == Bands.AdifOf(high), $"{band} high");
+            Assert.True(adif != Bands.AdifOf(low - 1), $"{band} low - 1 Hz");
+            Assert.True(adif != Bands.AdifOf(high + 1), $"{band} high + 1 Hz");
         }
     }
 }

@@ -1,0 +1,373 @@
+{
+  "_comment": "F285 1.15 (L22): one rule from an ADIF record to a QSO, for the import of the app (QsoAdifMapper.fromFields) and the UDP server (HamQso.UdpIngest QsoMapper, the p_qso of log_ingest_qso). Copies in ham_qso_flutter/test/fixtures and ham_qso_spots/tests/HamQso.UdpIngest.Tests/Fixtures: keep them identical. Every case is _base plus its fields. FREQ is MHz by the standard, but some loggers write kHz or Hz: the unit (MHz, kHz, Hz) that puts the frequency in BAND wins (without BAND, the first unit that puts it in an ADIF band; in none, MHz as written). Without MODE and SUBMODE the mode is the one of the band plan on that frequency (FCC for a US station by MY_DXCC, else the one the three IARU regions agree on), marked estimated (so it never goes to LoTW); where the plan does not tell, the QSO has no mode: the app leaves the record out, the server refuses it (refused: the field). Without GRIDSQUARE the locator is the 6-character one of LAT/LON (MY_ too); locators are compared in capitals. expect: only the keys written are checked; null is no value.",
+  "_base": {
+    "CALL": "K1ABC",
+    "QSO_DATE": "20261201",
+    "TIME_ON": "1200"
+  },
+  "cases": [
+    {
+      "name": "FREQ in MHz, as the standard says",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": 14074000,
+        "mode": "FT8",
+        "submode": null,
+        "estimated": []
+      }
+    },
+    {
+      "name": "FREQ in kHz (World Radio League): the unit that puts it in BAND",
+      "fields": {
+        "FREQ": "14272.000",
+        "BAND": "20M",
+        "MODE": "SSB"
+      },
+      "expect": {
+        "freq_hz": 14272000
+      }
+    },
+    {
+      "name": "FREQ in kHz without BAND: the unit that puts it in a band",
+      "fields": {
+        "FREQ": "7074.5",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": 7074500
+      }
+    },
+    {
+      "name": "FREQ in Hz",
+      "fields": {
+        "FREQ": "14074000",
+        "BAND": "20M",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": 14074000
+      }
+    },
+    {
+      "name": "FREQ in Hz on 2 m: BAND says which unit",
+      "fields": {
+        "FREQ": "144300000",
+        "BAND": "2M",
+        "MODE": "FM"
+      },
+      "expect": {
+        "freq_hz": 144300000
+      }
+    },
+    {
+      "name": "FREQ in Hz on 2 m without BAND: the first unit that gives a band (kHz: the 2 mm band)",
+      "fields": {
+        "FREQ": "144300000",
+        "MODE": "FM"
+      },
+      "expect": {
+        "freq_hz": 144300000000
+      }
+    },
+    {
+      "name": "FREQ out of BAND in every unit: kept in MHz, as written",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "40M",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": 14074000
+      }
+    },
+    {
+      "name": "FREQ with more than six decimals: cut at the Hz, not rounded",
+      "fields": {
+        "FREQ": "14.0740009",
+        "BAND": "20M",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": 14074000
+      }
+    },
+    {
+      "name": "FREQ 0 or not a number: no frequency",
+      "fields": {
+        "FREQ": "0",
+        "BAND": "20M",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": null
+      }
+    },
+    {
+      "name": "FREQ with a comma: no frequency",
+      "fields": {
+        "FREQ": "14,074",
+        "BAND": "20M",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": null
+      }
+    },
+    {
+      "name": "FREQ_RX in kHz: its unit found against BAND_RX",
+      "fields": {
+        "FREQ": "7.074",
+        "BAND": "40M",
+        "FREQ_RX": "14074",
+        "BAND_RX": "20M",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": 7074000,
+        "freq_rx_hz": 14074000
+      }
+    },
+    {
+      "name": "FREQ_RX without BAND_RX: found against BAND",
+      "fields": {
+        "FREQ": "14074",
+        "BAND": "20M",
+        "FREQ_RX": "14076",
+        "MODE": "FT8"
+      },
+      "expect": {
+        "freq_hz": 14074000,
+        "freq_rx_hz": 14076000
+      }
+    },
+    {
+      "name": "no MODE: the FT8 calling window gives it, marked estimated",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M"
+      },
+      "expect": {
+        "mode": "FT8",
+        "submode": null,
+        "estimated": [
+          "mode"
+        ]
+      }
+    },
+    {
+      "name": "no MODE: the CW segment every region agrees on",
+      "fields": {
+        "FREQ": "14.020",
+        "BAND": "20M"
+      },
+      "expect": {
+        "mode": "CW",
+        "estimated": [
+          "mode"
+        ]
+      }
+    },
+    {
+      "name": "no MODE: phone below 10 MHz is LSB",
+      "fields": {
+        "FREQ": "7.150",
+        "BAND": "40M"
+      },
+      "expect": {
+        "mode": "SSB",
+        "submode": "LSB",
+        "estimated": [
+          "mode"
+        ]
+      }
+    },
+    {
+      "name": "no MODE: phone above 10 MHz is USB",
+      "fields": {
+        "FREQ": "14.120",
+        "BAND": "20M"
+      },
+      "expect": {
+        "mode": "SSB",
+        "submode": "USB",
+        "estimated": [
+          "mode"
+        ]
+      }
+    },
+    {
+      "name": "no MODE, FREQ in kHz: the mode of the frequency once its unit is found",
+      "fields": {
+        "FREQ": "14272.000",
+        "BAND": "20M"
+      },
+      "expect": {
+        "freq_hz": 14272000,
+        "mode": "SSB",
+        "submode": "USB",
+        "estimated": [
+          "mode"
+        ]
+      }
+    },
+    {
+      "name": "no MODE but SUBMODE: the mode comes from the submode, nothing estimated",
+      "fields": {
+        "FREQ": "14.080",
+        "BAND": "20M",
+        "SUBMODE": "FT4"
+      },
+      "expect": {
+        "mode": "MFSK",
+        "submode": "FT4",
+        "estimated": []
+      }
+    },
+    {
+      "name": "no MODE, a US station (MY_DXCC 291) where the FCC plan does not tell the mode: no QSO",
+      "fields": {
+        "FREQ": "14.120",
+        "BAND": "20M",
+        "MY_DXCC": "291"
+      },
+      "refused": "MODE"
+    },
+    {
+      "name": "no MODE, regions that do not agree: no QSO",
+      "fields": {
+        "FREQ": "7.100",
+        "BAND": "40M"
+      },
+      "refused": "MODE"
+    },
+    {
+      "name": "no MODE and no FREQ: no QSO",
+      "fields": {
+        "BAND": "20M"
+      },
+      "refused": "MODE"
+    },
+    {
+      "name": "LAT/LON as ADIF writes them: the 6-character locator",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "LAT": "N045 30.000",
+        "LON": "E009 12.500"
+      },
+      "expect": {
+        "locator": "JN45OM"
+      }
+    },
+    {
+      "name": "LAT/LON in signed degrees, as some loggers write them",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "LAT": "45.5",
+        "LON": "-9.25"
+      },
+      "expect": {
+        "locator": "IN55JM"
+      }
+    },
+    {
+      "name": "GRIDSQUARE wins over LAT/LON",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "GRIDSQUARE": "JN45",
+        "LAT": "N045 30.000",
+        "LON": "E009 12.500"
+      },
+      "expect": {
+        "locator": "JN45"
+      }
+    },
+    {
+      "name": "MY_LAT/MY_LON: my locator",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "MY_LAT": "S033 52.000",
+        "MY_LON": "E151 12.000"
+      },
+      "expect": {
+        "my_locator": "QF56OD",
+        "locator": null
+      }
+    },
+    {
+      "name": "the north pole and the 180th meridian are in the last square",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "LAT": "N090 00.000",
+        "LON": "E180 00.000"
+      },
+      "expect": {
+        "locator": "RR99XX"
+      }
+    },
+    {
+      "name": "LAT and LON swapped: no locator",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "LAT": "E009 12.500",
+        "LON": "N045 30.000"
+      },
+      "expect": {
+        "locator": null
+      }
+    },
+    {
+      "name": "60 minutes is not a coordinate: no locator",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "LAT": "N045 60.000",
+        "LON": "E009 12.500"
+      },
+      "expect": {
+        "locator": null
+      }
+    },
+    {
+      "name": "a latitude over 90 degrees: no locator",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "LAT": "N091 00.000",
+        "LON": "E009 12.500"
+      },
+      "expect": {
+        "locator": null
+      }
+    },
+    {
+      "name": "only LAT: no locator",
+      "fields": {
+        "FREQ": "14.074",
+        "BAND": "20M",
+        "MODE": "FT8",
+        "LAT": "N045 30.000"
+      },
+      "expect": {
+        "locator": null
+      }
+    }
+  ]
+}

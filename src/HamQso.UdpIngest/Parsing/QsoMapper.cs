@@ -15,9 +15,9 @@ internal static class QsoMapper
     private static readonly (string Field, string Key)[] TextColumns =
     [
         ("CALL", "call"), ("OPERATOR", "operator_callsign"), ("BAND", "band"), ("BAND_RX", "band_rx"),
-        ("RST_SENT", "rst_sent"), ("RST_RCVD", "rst_rcvd"), ("NAME", "name"), ("QTH", "qth"), ("GRIDSQUARE", "locator"),
+        ("RST_SENT", "rst_sent"), ("RST_RCVD", "rst_rcvd"), ("NAME", "name"), ("QTH", "qth"),
         ("COUNTRY", "country"), ("DXCC", "dxcc"), ("CQZ", "cq_zone"), ("ITUZ", "itu_zone"), ("STATE", "state"),
-        ("CNTY", "county"), ("MY_GRIDSQUARE", "my_locator"), ("MY_STATE", "my_state"), ("MY_DXCC", "my_dxcc"),
+        ("CNTY", "county"), ("MY_STATE", "my_state"), ("MY_DXCC", "my_dxcc"),
         ("MY_CQ_ZONE", "my_cq_zone"), ("MY_ITU_ZONE", "my_itu_zone"), ("TX_PWR", "power_w"), ("STX", "serial_sent"),
         ("SRX", "serial_rcvd"), ("STX_STRING", "exchange_sent"), ("SRX_STRING", "exchange_rcvd"), ("COMMENT", "comment"),
         ("NOTES", "notes"), ("QSLMSG", "qsl_message"),
@@ -25,7 +25,7 @@ internal static class QsoMapper
 
     /// <summary>Fields read into columns (or only used to build them): not repeated in adif_extra.</summary>
     private static readonly HashSet<string> Used = new(
-        TextColumns.Select(c => c.Field).Concat(["STATION_CALLSIGN", "QSO_DATE", "TIME_ON", "QSO_DATE_OFF", "TIME_OFF",
+        TextColumns.Select(c => c.Field).Concat(["STATION_CALLSIGN", "QSO_DATE", "TIME_ON", "QSO_DATE_OFF", "TIME_OFF", "GRIDSQUARE", "MY_GRIDSQUARE",
             "FREQ", "FREQ_RX", "MODE", "SUBMODE", "PROGRAMID", "PROGRAMVERSION", "ADIF_VER", "CREATED_TIMESTAMP"]),
         StringComparer.Ordinal);
 
@@ -41,11 +41,24 @@ internal static class QsoMapper
         var on = Time(Text(adif, "QSO_DATE"), Text(adif, "TIME_ON"));
         Put(qso, "time_on", Iso(on));
         Put(qso, "time_off", Iso(TimeOff(on, Text(adif, "QSO_DATE_OFF"), Text(adif, "TIME_OFF"))));
-        Put(qso, "freq_hz", Hz(Text(adif, "FREQ")));
-        Put(qso, "freq_rx_hz", Hz(Text(adif, "FREQ_RX")));
-        var (mode, submode) = AdifMode.Of(Text(adif, "MODE"), Text(adif, "SUBMODE"));
+        // F285 1.15 (L22): as the import of the app (AdifQsoRules). The band of a record without BAND, and refusing a
+        // QSO without a mode, are the server's.
+        var band = Text(adif, "BAND");
+        var freq = AdifQsoRules.Frequency(Text(adif, "FREQ"), band);
+        Put(qso, "freq_hz", Number(freq));
+        Put(qso, "freq_rx_hz", Number(AdifQsoRules.Frequency(Text(adif, "FREQ_RX"), Text(adif, "BAND_RX") ?? band)));
+        var modeField = Text(adif, "MODE");
+        var submodeField = Text(adif, "SUBMODE");
+        if (modeField is null && submodeField is null && AdifQsoRules.ModeOfFrequency(freq, Text(adif, "MY_DXCC")) is { } guess)
+        {
+            modeField = guess;
+            qso["estimated_fields"] = new JsonArray("mode");
+        }
+        var (mode, submode) = AdifMode.Of(modeField, submodeField);
         Put(qso, "mode", mode.Length == 0 ? null : mode);
         Put(qso, "submode", submode);
+        Put(qso, "locator", Text(adif, "GRIDSQUARE") ?? AdifQsoRules.LocatorOf(Text(adif, "LAT"), Text(adif, "LON")));
+        Put(qso, "my_locator", Text(adif, "MY_GRIDSQUARE") ?? AdifQsoRules.LocatorOf(Text(adif, "MY_LAT"), Text(adif, "MY_LON")));
         var extra = new JsonObject();
         foreach (var (field, value) in adif.Where(f => !Used.Contains(f.Key)).OrderBy(f => f.Key, StringComparer.Ordinal))
         {
@@ -96,11 +109,5 @@ internal static class QsoMapper
 
     private static string? Iso(DateTime? at) => at?.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
-    /// <summary>An ADIF frequency (MHz) in Hz, as text.</summary>
-    public static string? Hz(string? mhz)
-    {
-        if (mhz is null || !decimal.TryParse(mhz, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var f)) return null;
-        if (f <= 0 || f > 300_000) return null;
-        return decimal.Round(f * 1_000_000m, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
-    }
+    private static string? Number(long? value) => value?.ToString(CultureInfo.InvariantCulture);
 }

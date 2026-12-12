@@ -132,6 +132,27 @@ public class PacketDecoderTests
     }
 
     [Fact]
+    public void F295_a_Fldigi_QSO_is_plain_ADIF_from_program_ADIF()
+    {
+        var p = Decode(Packets.FldigiQso);
+
+        Assert.Equal(PacketFormat.Adif, p.Format);
+        Assert.Equal("ADIF", p.Program);
+        var qso = Assert.Single(p.Qsos);
+        Assert.Equal("K1ABC", (string?)qso["call"]);
+        Assert.Equal("PSK31", (string?)qso["submode"]);
+    }
+
+    [Fact]
+    public void F295_the_Fldigi_TEST_packet_is_ADIF_with_no_QSO()
+    {
+        var p = Decode(Packets.FldigiTest);
+
+        Assert.Equal(PacketFormat.Adif, p.Format);
+        Assert.Empty(p.Qsos);
+    }
+
+    [Fact]
     public void A_real_N1MM_contactinfo_is_one_QSO_with_tens_of_Hz_as_Hz()
     {
         var p = Decode(Packets.N1mmContact());

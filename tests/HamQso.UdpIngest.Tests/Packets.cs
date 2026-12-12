@@ -163,6 +163,15 @@ internal static class Packets
         "<time_on:6>203015 <qso_date_off:8>20261209 <time_off:6>203100 <band:3>20m <freq:9>14.080500 " +
         "<station_callsign:6>IU0AAA <my_gridsquare:6>JN55AA <tx_pwr:2>40 <programid:11>GridTracker <eor>";
 
+    /// <summary>F295: Fldigi 4.2.06+ "Broadcast UDP ADIF record" (Logging/Cloud-UDP): plain ADIF without PROGRAMID,
+    /// TIME_ON of 4 digits and TIME_OFF equal to it, as logger.cxx writes it.</summary>
+    public const string FldigiQso =
+        "<QSO_DATE:8>20261212<TIME_ON:4>1830<QSO_DATE_OFF:8>20261212<TIME_OFF:4>1830<CALL:5>K1ABC<FREQ:8>14.07050" +
+        "<MODE:3>PSK<SUBMODE:5>PSK31<RST_SENT:3>599<RST_RCVD:3>599<BAND:3>20m<STATION_CALLSIGN:6>IU0AAA<EOR>";
+
+    /// <summary>F295: the packet of Fldigi's TEST button: a header with the station callsign, no QSO.</summary>
+    public const string FldigiTest = "<FLDIGI_TEST:4>TEST<STATION_CALLSIGN:6>IU0AAA<EOR>";
+
     /// <summary>JS8Call UDP API: LOG.QSO with the ADIF of the QSO in value.</summary>
     public const string Js8LogQso =
         """{"params":{"_ID":-1},"type":"LOG.QSO","value":"<call:5>K1ABC <gridsquare:4>FN42 <mode:4>MFSK <submode:3>JS8 <rst_sent:3>-10 <rst_rcvd:3>-11 <qso_date:8>20261209 <time_on:6>211500 <qso_date_off:8>20261209 <time_off:6>211700 <band:3>40m <freq:8>7.079000 <station_callsign:6>IU0AAA <my_gridsquare:4>JN55 <eor>"}""";

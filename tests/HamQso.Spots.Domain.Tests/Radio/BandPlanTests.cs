@@ -47,14 +47,33 @@ public class BandPlanTests
         Assert.Equal(new ResolvedMode(c.Mode, source), resolved);
     }
 
+    /// <summary>F285 L06: the category cases of mode_cases.json (embedded), shared with the server, the app and the site.</summary>
+    public static TheoryData<string, string> CategoryCases()
+    {
+        using var file = typeof(BandPlan).Assembly.GetManifestResourceStream(BandPlan.ModeCasesResource)!;
+        using var doc = JsonDocument.Parse(file);
+        var data = new TheoryData<string, string>();
+        foreach (var c in doc.RootElement.GetProperty("category").EnumerateArray())
+        {
+            data.Add(c.GetProperty("mode").GetString()!, c.GetProperty("category").GetString()!);
+        }
+        return data;
+    }
+
     [Theory]
-    [InlineData("CW", ModeCategory.Cw)]
-    [InlineData("usb", ModeCategory.Phone)]
-    [InlineData("FT8", ModeCategory.Digital)]
-    [InlineData("", null)]
-    [InlineData("XYZ", null)]
-    public void Groups_modes_like_the_app(string mode, ModeCategory? expected) =>
+    [MemberData(nameof(CategoryCases))]
+    public void Groups_modes_as_the_shared_fixture(string mode, string category)
+    {
+        ModeCategory? expected = category switch
+        {
+            "cw" => ModeCategory.Cw,
+            "phone" => ModeCategory.Phone,
+            "digital" => ModeCategory.Digital,
+            _ => null,
+        };
+
         Assert.Equal(expected, BandPlan.CategoryOf(mode));
+    }
 
     [Theory]
     [InlineData(291, "NA", IaruRegion.Fcc)]

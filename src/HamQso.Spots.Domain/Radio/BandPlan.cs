@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace HamQso.Spots.Domain.Radio;
@@ -12,16 +13,35 @@ namespace HamQso.Spots.Domain.Radio;
 /// </summary>
 public static partial class BandPlan
 {
-    private static readonly HashSet<string> Phone =
-        ["SSB", "USB", "LSB", "PHONE", "AM", "FM", "DV", "DMR", "C4FM", "DSTAR", "D-STAR", "FUSION"];
+    /// <summary>Embedded copy of mode_cases.json (F285 L06).</summary>
+    public const string ModeCasesResource = "mode_cases.json";
 
-    private static readonly HashSet<string> Digital =
-    [
-        "FT8", "FT4", "DATA", "DIGI", "DIGITAL", "RTTY", "PSK", "PSK31", "PSK63", "JS8",
-        "MFSK", "JT65", "JT9", "SSTV", "OLIVIA", "VARAC", "Q65", "MSK144", "FST4",
-        "WSPR", "VARA", "PACTOR", "CONTESTIA", "HELL", "THOR", "DOMINO", "MT63", "FREEDV",
-    ];
+    private static readonly (HashSet<string> Phone, HashSet<string> Digital) Categories = LoadCategories();
 
+    /// <summary>
+    /// The phone and digital modes of mode_cases.json (F285 L06), the one category of the server
+    /// (private.award_mode_category), the app (ModeCategory) and the site: digital voice is phone.
+    /// </summary>
+    private static (HashSet<string>, HashSet<string>) LoadCategories()
+    {
+        using var file = typeof(BandPlan).Assembly.GetManifestResourceStream(ModeCasesResource)
+                         ?? throw new InvalidOperationException($"{ModeCasesResource} is not embedded");
+        using var doc = JsonDocument.Parse(file);
+        HashSet<string> phone = new(StringComparer.Ordinal), digital = new(StringComparer.Ordinal);
+        foreach (var c in doc.RootElement.GetProperty("category").EnumerateArray())
+        {
+            var mode = c.GetProperty("mode").GetString()!.Trim().ToUpperInvariant();
+            switch (c.GetProperty("category").GetString())
+            {
+                case "phone": phone.Add(mode); break;
+                case "digital": digital.Add(mode); break;
+            }
+        }
+        return (phone, digital);
+    }
+
+    // The modes written in a spot comment, in Wavelog's order (declaredMode): not the category. FREEDV declared in a
+    // comment is then phone (CategoryOf).
     private static readonly string[] DeclaredDigital =
     [
         "FT8", "FT4", "RTTY", "PSK31", "PSK63", "PSK", "SSTV", "MFSK", "OLIVIA", "CONTESTIA", "JT65", "JT9",
@@ -39,13 +59,13 @@ public static partial class BandPlan
         14, 15, 18, 75, 130, 135, 215, 262, 280, 283, 292, 304, 333, 336, 342, 348, 354, 363, 370, 376, 378, 384, 390, 391, 492, 510,
     ];
 
-    /// <summary>Same grouping as the app's ModeCategory. Unknown modes: null.</summary>
+    /// <summary>Same grouping as the app's ModeCategory (mode_cases.json). Unknown modes: null.</summary>
     public static ModeCategory? CategoryOf(string? mode)
     {
         var m = (mode ?? "").Trim().ToUpperInvariant();
         if (m == "CW") return ModeCategory.Cw;
-        if (Phone.Contains(m)) return ModeCategory.Phone;
-        if (Digital.Contains(m)) return ModeCategory.Digital;
+        if (Categories.Phone.Contains(m)) return ModeCategory.Phone;
+        if (Categories.Digital.Contains(m)) return ModeCategory.Digital;
         return null;
     }
 

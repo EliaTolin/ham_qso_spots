@@ -101,10 +101,13 @@ public static partial class BandPlan
         return match.Success ? match.Groups[1].Value.ToUpperInvariant() : null;
     }
 
+    /// <summary>Whether a station of DXCC entity <paramref name="dxcc"/> follows the FCC band plan.</summary>
+    public static bool UnderFcc(int? dxcc) => dxcc is { } d && FccDxcc.Contains(d);
+
     /// <summary>The region whose band plan a station follows; null when unknown.</summary>
     public static IaruRegion? RegionOf(int? dxcc, string? continent)
     {
-        if (dxcc is { } d && FccDxcc.Contains(d)) return IaruRegion.Fcc;
+        if (UnderFcc(dxcc)) return IaruRegion.Fcc;
         return continent switch
         {
             "EU" or "AF" => IaruRegion.R1,

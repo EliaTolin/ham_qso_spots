@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using HamQso.UdpIngest.Parsing;
 
 namespace HamQso.UdpIngest.Tests;
@@ -40,29 +42,54 @@ public class QsoMapperTests
         Assert.Null(q["time_off"]);
     }
 
-    [Theory]
-    [InlineData("14.074", "14074000")]
-    [InlineData("7.0759505", "7075951")]
-    [InlineData("0", null)]
-    [InlineData("abc", null)]
-    [InlineData("-14", null)]
-    [InlineData("14,074", null)]
-    public void Frequencies_in_MHz_become_whole_Hz(string mhz, string? hz)
+    private static readonly Lazy<JsonElement> ImportFile = new(() =>
     {
-        Assert.Equal(hz, QsoMapper.Hz(mhz));
-    }
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "adif_import_cases.json")));
+        return doc.RootElement.Clone();
+    });
 
+    private static IEnumerable<JsonElement> ImportCases => ImportFile.Value.GetProperty("cases").EnumerateArray();
+
+    public static TheoryData<string> ImportCaseNames() => new(ImportCases.Select(c => c.GetProperty("name").GetString()!));
+
+    /// <summary>
+    /// F285 1.15 (L22): one rule from an ADIF record to a QSO, shared with the import of the app: FREQ in kHz or Hz, the
+    /// mode from the band plan (estimated), the locator of LAT/LON, no mode (the server refuses the QSO).
+    /// </summary>
     [Theory]
-    [InlineData("USB", null, "SSB", "USB")]
-    [InlineData("SSB", "LSB", "SSB", "LSB")]
-    [InlineData("FT8", null, "FT8", null)]
-    [InlineData("MFSK", "FT8", "FT8", null)]
-    [InlineData("ft4", null, "MFSK", "FT4")]
-    [InlineData("", "JS8", "MFSK", "JS8")]
-    [InlineData("Q65", null, "MFSK", "Q65")]
-    public void Modes_are_kept_as_the_app_keeps_them(string mode, string? submode, string expectedMode, string? expectedSubmode)
+    [MemberData(nameof(ImportCaseNames))]
+    public void An_ADIF_record_becomes_the_QSO_the_app_imports(string name)
     {
-        Assert.Equal((expectedMode, expectedSubmode), AdifMode.Of(mode, submode));
+        var c = ImportCases.Single(c => c.GetProperty("name").GetString() == name);
+        var fields = ImportFile.Value.GetProperty("_base").EnumerateObject().Concat(c.GetProperty("fields").EnumerateObject())
+            .ToDictionary(f => f.Name, f => f.Value.GetString()!, StringComparer.Ordinal);
+
+        var q = QsoMapper.ToQso(fields)!;
+
+        if (c.TryGetProperty("refused", out var refused))
+        {
+            Assert.Equal("MODE", refused.GetString());
+            Assert.Null(q["mode"]);
+            return;
+        }
+        foreach (var e in c.GetProperty("expect").EnumerateObject())
+        {
+            var actual = e.Name switch
+            {
+                "freq_hz" or "freq_rx_hz" or "mode" or "submode" => (string?)q[e.Name],
+                "locator" or "my_locator" => ((string?)q[e.Name])?.ToUpperInvariant(),
+                "estimated" => string.Join(",", q["estimated_fields"]?.AsArray().Select(v => (string?)v) ?? []),
+                _ => throw new InvalidOperationException(e.Name),
+            };
+            var expected = e.Value.ValueKind switch
+            {
+                JsonValueKind.Null => null,
+                JsonValueKind.Number => e.Value.GetInt64().ToString(CultureInfo.InvariantCulture),
+                JsonValueKind.Array => string.Join(",", e.Value.EnumerateArray().Select(v => v.GetString())),
+                _ => e.Value.GetString(),
+            };
+            Assert.True(expected == actual, $"{e.Name}: expected {expected ?? "null"}, got {actual ?? "null"}");
+        }
     }
 
     [Fact]

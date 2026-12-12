@@ -6,4 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/HamQso.UdpIngest/HamQso.UdpIngest.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- adif_read_cases.json is a copy of ham_qso_supabase/supabase/functions/_shared/: keep it identical. -->
+    <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

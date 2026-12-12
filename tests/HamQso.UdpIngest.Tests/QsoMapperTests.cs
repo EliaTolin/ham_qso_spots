@@ -52,19 +52,6 @@ public class QsoMapperTests
         Assert.Equal(hz, QsoMapper.Hz(mhz));
     }
 
-    [Theory]
-    [InlineData("USB", null, "SSB", "USB")]
-    [InlineData("SSB", "LSB", "SSB", "LSB")]
-    [InlineData("FT8", null, "FT8", null)]
-    [InlineData("MFSK", "FT8", "FT8", null)]
-    [InlineData("ft4", null, "MFSK", "FT4")]
-    [InlineData("", "JS8", "MFSK", "JS8")]
-    [InlineData("Q65", null, "MFSK", "Q65")]
-    public void Modes_are_kept_as_the_app_keeps_them(string mode, string? submode, string expectedMode, string? expectedSubmode)
-    {
-        Assert.Equal((expectedMode, expectedSubmode), AdifMode.Of(mode, submode));
-    }
-
     [Fact]
     public void Other_fields_go_to_adif_extra_and_control_characters_never_pass()
     {

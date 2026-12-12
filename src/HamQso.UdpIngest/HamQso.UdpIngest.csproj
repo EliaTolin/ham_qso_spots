@@ -4,6 +4,10 @@
     <InternalsVisibleTo Include="HamQso.UdpIngest.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- F285 1.15 (L27): the ADIF mode table, a copy of ham_qso_supabase/supabase/functions/_shared/adif_modes.json. -->
+    <EmbeddedResource Include="Parsing/adif_modes.json" LogicalName="HamQso.UdpIngest.adif_modes.json" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Infrastructure for what the spots server already has: the outbound handler (B361), the Supabase options and
          the paged RPC read. -->
     <ProjectReference Include="../HamQso.Spots.Infrastructure/HamQso.Spots.Infrastructure.csproj" />

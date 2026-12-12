@@ -40,7 +40,7 @@ internal static class AdifReader
         var header = new Dictionary<string, string>(StringComparer.Ordinal);
         var records = new List<IReadOnlyDictionary<string, string>>();
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
-        var strayLt = false; // a '<' without its '>' seen since the last marker
+        var strayLt = false; // a broken tag ('<' without its '>') seen since the last marker
         var pos = n >= 3 && adif[0] == 0xEF && adif[1] == 0xBB && adif[2] == 0xBF ? 3 : 0;
         while (pos < n && records.Count < MaxRecords)
         {
@@ -55,8 +55,9 @@ internal static class AdifReader
             {
                 if (current.Count == 0)
                 {
-                    // Between records (or in the header text): a stray '<' is text; its record is left out at <EOR>.
-                    strayLt = true;
+                    // Between records (or in the header text): a '<' without its '>' is a broken tag when it has a ':'
+                    // (a field), and its record is left out at <EOR>; else it is text (F285 1.15).
+                    if (adif[(pos + 1)..end].Contains((byte)':')) strayLt = true;
                     pos = end;
                 }
                 else
@@ -89,14 +90,15 @@ internal static class AdifReader
             var rest = tag[(colon + 1)..];
             var typeColon = rest.IndexOf(':', StringComparison.Ordinal);
             var lengthText = (typeColon < 0 ? rest : rest[..typeColon]).Trim();
-            if (name.Length == 0 || lengthText.Length == 0 || !lengthText.All(char.IsAsciiDigit)
-                || !int.TryParse(lengthText, out var length))
+            if (name.Length == 0 || lengthText.Length == 0 || !lengthText.All(char.IsAsciiDigit))
             {
                 pos = SkipRecord(adif, end + 1, current);
                 continue;
             }
             var start = end + 1;
-            if (length > n - start) break; // truncated: the record is left out
+            // Truncated (also a length past an int, as the app and the edge functions): the record is left out,
+            // reading stops.
+            if (!int.TryParse(lengthText, out var length) || length > n - start) break;
             var (value, consumed) = ReadValue(adif, start, length);
             if (!current.TryGetValue(name, out var earlier))
             {

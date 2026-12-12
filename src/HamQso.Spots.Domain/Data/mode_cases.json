@@ -1,0 +1,395 @@
+{
+  "about": "F285 1.11 (L05, L06, L07): the modes. category: what a mode is (awards, spots, QSL received, alerts); digital voice is phone (Elia, F285 answer 4). contest: the contest mode compared for dupes (Cabrillo, FM is PH). key: what 'the same mode' is for dupes and confirmations, for an ADIF MODE and SUBMODE (FT4 and JS8 are not the same mode). Same file in ham_qso_flutter test/fixtures and ham_qso_website src/lib/__fixtures__; a copy in tests/database/f285_mode_cases_test.sql.",
+  "category": [
+    {
+      "mode": "CW",
+      "category": "cw"
+    },
+    {
+      "mode": "cw",
+      "category": "cw"
+    },
+    {
+      "mode": "SSB",
+      "category": "phone"
+    },
+    {
+      "mode": "USB",
+      "category": "phone"
+    },
+    {
+      "mode": "LSB",
+      "category": "phone"
+    },
+    {
+      "mode": "PHONE",
+      "category": "phone"
+    },
+    {
+      "mode": "AM",
+      "category": "phone"
+    },
+    {
+      "mode": "FM",
+      "category": "phone"
+    },
+    {
+      "mode": "DV",
+      "category": "phone"
+    },
+    {
+      "mode": "DMR",
+      "category": "phone"
+    },
+    {
+      "mode": "C4FM",
+      "category": "phone"
+    },
+    {
+      "mode": "DSTAR",
+      "category": "phone"
+    },
+    {
+      "mode": "D-STAR",
+      "category": "phone"
+    },
+    {
+      "mode": "FUSION",
+      "category": "phone"
+    },
+    {
+      "mode": "DIGITALVOICE",
+      "category": "phone"
+    },
+    {
+      "mode": "FREEDV",
+      "category": "phone"
+    },
+    {
+      "mode": "M17",
+      "category": "phone"
+    },
+    {
+      "mode": " dmr ",
+      "category": "phone"
+    },
+    {
+      "mode": "FT8",
+      "category": "digital"
+    },
+    {
+      "mode": "FT4",
+      "category": "digital"
+    },
+    {
+      "mode": "DATA",
+      "category": "digital"
+    },
+    {
+      "mode": "DIGI",
+      "category": "digital"
+    },
+    {
+      "mode": "DIGITAL",
+      "category": "digital"
+    },
+    {
+      "mode": "RTTY",
+      "category": "digital"
+    },
+    {
+      "mode": "PSK",
+      "category": "digital"
+    },
+    {
+      "mode": "PSK31",
+      "category": "digital"
+    },
+    {
+      "mode": "PSK63",
+      "category": "digital"
+    },
+    {
+      "mode": "JS8",
+      "category": "digital"
+    },
+    {
+      "mode": "MFSK",
+      "category": "digital"
+    },
+    {
+      "mode": "JT65",
+      "category": "digital"
+    },
+    {
+      "mode": "JT9",
+      "category": "digital"
+    },
+    {
+      "mode": "SSTV",
+      "category": "digital"
+    },
+    {
+      "mode": "OLIVIA",
+      "category": "digital"
+    },
+    {
+      "mode": "VARAC",
+      "category": "digital"
+    },
+    {
+      "mode": "Q65",
+      "category": "digital"
+    },
+    {
+      "mode": "MSK144",
+      "category": "digital"
+    },
+    {
+      "mode": "FST4",
+      "category": "digital"
+    },
+    {
+      "mode": "WSPR",
+      "category": "digital"
+    },
+    {
+      "mode": "VARA",
+      "category": "digital"
+    },
+    {
+      "mode": "PACTOR",
+      "category": "digital"
+    },
+    {
+      "mode": "CONTESTIA",
+      "category": "digital"
+    },
+    {
+      "mode": "HELL",
+      "category": "digital"
+    },
+    {
+      "mode": "THOR",
+      "category": "digital"
+    },
+    {
+      "mode": "DOMINO",
+      "category": "digital"
+    },
+    {
+      "mode": "MT63",
+      "category": "digital"
+    },
+    {
+      "mode": "DYNAMIC",
+      "category": "digital"
+    },
+    {
+      "mode": "ft8",
+      "category": "digital"
+    },
+    {
+      "mode": "",
+      "category": "other"
+    },
+    {
+      "mode": "XYZ",
+      "category": "other"
+    },
+    {
+      "mode": "UNKNOWN",
+      "category": "other"
+    }
+  ],
+  "contest": [
+    {
+      "mode": "CW",
+      "contest": "CW"
+    },
+    {
+      "mode": "RTTY",
+      "contest": "RY"
+    },
+    {
+      "mode": "SSB",
+      "contest": "PH"
+    },
+    {
+      "mode": "USB",
+      "contest": "PH"
+    },
+    {
+      "mode": "LSB",
+      "contest": "PH"
+    },
+    {
+      "mode": "AM",
+      "contest": "PH"
+    },
+    {
+      "mode": "FM",
+      "contest": "PH"
+    },
+    {
+      "mode": "PHONE",
+      "contest": "PH"
+    },
+    {
+      "mode": "DIGITALVOICE",
+      "contest": "PH"
+    },
+    {
+      "mode": "DSTAR",
+      "contest": "PH"
+    },
+    {
+      "mode": "DMR",
+      "contest": "PH"
+    },
+    {
+      "mode": "C4FM",
+      "contest": "PH"
+    },
+    {
+      "mode": "FREEDV",
+      "contest": "PH"
+    },
+    {
+      "mode": "M17",
+      "contest": "PH"
+    },
+    {
+      "mode": "DV",
+      "contest": "PH"
+    },
+    {
+      "mode": "FUSION",
+      "contest": "PH"
+    },
+    {
+      "mode": "FT8",
+      "contest": "DG"
+    },
+    {
+      "mode": "FT4",
+      "contest": "DG"
+    },
+    {
+      "mode": "MFSK",
+      "contest": "DG"
+    },
+    {
+      "mode": "PSK",
+      "contest": "DG"
+    },
+    {
+      "mode": "JT65",
+      "contest": "DG"
+    },
+    {
+      "mode": "SSTV",
+      "contest": "DG"
+    },
+    {
+      "mode": "DYNAMIC",
+      "contest": "DG"
+    },
+    {
+      "mode": "XYZ",
+      "contest": "DG"
+    }
+  ],
+  "key": [
+    {
+      "mode": "SSB",
+      "submode": "USB",
+      "key": "SSB"
+    },
+    {
+      "mode": "SSB",
+      "submode": "LSB",
+      "key": "SSB"
+    },
+    {
+      "mode": "SSB",
+      "key": "SSB"
+    },
+    {
+      "mode": "USB",
+      "key": "SSB"
+    },
+    {
+      "mode": "LSB",
+      "key": "SSB"
+    },
+    {
+      "mode": "MFSK",
+      "submode": "FT4",
+      "key": "FT4"
+    },
+    {
+      "mode": "MFSK",
+      "submode": "JS8",
+      "key": "JS8"
+    },
+    {
+      "mode": "MFSK",
+      "submode": "Q65",
+      "key": "Q65"
+    },
+    {
+      "mode": "FT4",
+      "key": "FT4"
+    },
+    {
+      "mode": "FT8",
+      "key": "FT8"
+    },
+    {
+      "mode": "MFSK",
+      "submode": "FT8",
+      "key": "FT8"
+    },
+    {
+      "mode": "CW",
+      "key": "CW"
+    },
+    {
+      "mode": "cw",
+      "key": "CW"
+    },
+    {
+      "mode": "PSK",
+      "submode": "PSK31",
+      "key": "PSK"
+    },
+    {
+      "mode": "PSK",
+      "submode": "PSK63",
+      "key": "PSK"
+    },
+    {
+      "mode": "DIGITALVOICE",
+      "submode": "DMR",
+      "key": "DIGITALVOICE"
+    },
+    {
+      "mode": "DIGITALVOICE",
+      "submode": "C4FM",
+      "key": "DIGITALVOICE"
+    },
+    {
+      "mode": "DSTAR",
+      "key": "DSTAR"
+    },
+    {
+      "mode": "FM",
+      "key": "FM"
+    },
+    {
+      "mode": "RTTY",
+      "key": "RTTY"
+    }
+  ]
+}

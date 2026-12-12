@@ -4,5 +4,8 @@
     <EmbeddedResource Include="Data/dxcc_prefixes.json" LogicalName="dxcc_prefixes.json" />
     <!-- Built by scripts/build_dxcc_centers.py from ham_qso_website/data/dxcc.json (the app's cty.csv). -->
     <EmbeddedResource Include="Data/dxcc_centers.json" LogicalName="dxcc_centers.json" />
+    <!-- F285 L06: copy of ham_qso_supabase/supabase/functions/_shared/mode_cases.json (the mode category of the
+         server, the app and the site): keep them identical. -->
+    <EmbeddedResource Include="Data/mode_cases.json" LogicalName="mode_cases.json" />
   </ItemGroup>
 </Project>

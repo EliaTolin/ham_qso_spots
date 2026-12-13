@@ -1,7 +1,6 @@
 {
-  "_comment": "F285 1.15 (L27): ADIF MODE and SUBMODE as HamQSO keeps them, ADIF 3.1.6. The app (lib/common/adif/adif_modes.dart, AdifMode.of; its test checks the tables against the copy in ham_qso_flutter/test/fixtures) and the UDP server (ham_qso_spots src/HamQso.UdpIngest/Parsing/adif_modes.json, read by AdifMode.cs) use these tables: keep the copies identical. A submode written as the mode (MODE=FT4, USB) becomes parent_of/that submode; a mode of modes_only written as the submode (MODE=MFSK SUBMODE=FT8) is that mode; unknown modes stay as written, upper case. group: cw for CW, phone for phone_modes (digital voice is phone, F285 decision 4), data otherwise.",
+  "_comment": "F285 1.15 (L27): ADIF MODE and SUBMODE as HamQSO keeps them, ADIF 3.1.6. The app (lib/common/adif/adif_modes.dart, AdifMode.of; its test checks the tables against the copy in ham_qso_flutter/test/fixtures) and the UDP server (ham_qso_spots src/HamQso.UdpIngest/Parsing/adif_modes.json, read by AdifMode.cs) use these tables: keep the copies identical. A submode written as the mode (MODE=FT4, USB) becomes parent_of/that submode; a mode of modes_only written as the submode (MODE=MFSK SUBMODE=FT8) is that mode; unknown modes stay as written, upper case. group: the category of the ADIF mode (mode_cases.json: cw, phone; digital voice is phone, F285 decision 4), data otherwise.",
   "modes_only": ["FT8", "CW", "SSB", "AM", "FM", "RTTY", "JT65", "JT9"],
-  "phone_modes": ["SSB", "AM", "FM", "DIGITALVOICE", "DSTAR"],
   "parent_of": {
     "USB": "SSB",
     "LSB": "SSB",

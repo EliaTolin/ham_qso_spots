@@ -28,6 +28,7 @@
     {"input": " IU4VRB", "valid": false, "note": "a space around: the caller trims before checking"},
     {"input": "IU4VRB-7", "valid": false, "note": "a hyphen (the SSID of a cluster login is added after the check)"},
     {"input": "IU4VRB\nSET", "valid": false, "note": "a newline"},
+    {"input": "IU4VRB\n", "valid": false, "note": "a final newline"},
     {"input": "IU4VRB\u00ff", "valid": false, "note": "a letter outside A-Z"}
   ]
 }

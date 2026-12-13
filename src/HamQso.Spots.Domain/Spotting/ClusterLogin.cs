@@ -17,12 +17,20 @@ public static partial class ClusterLogin
     public static bool IsValidSsid(int? ssid) => ssid is >= MinSsid and <= MaxSsid;
 
     /// <summary>
-    /// The callsign as it goes in the login (trimmed, uppercase), or null when it
-    /// is not one: the same pattern as the check on <c>public.profiles.callsign</c>,
-    /// checked again here so nothing else ever reaches the node as a login.
+    /// The callsign as it goes in the login (trimmed and uppercase, as the trigger on
+    /// <c>public.profiles</c> does), or null when a profile would not accept it.
     /// </summary>
     public static string? NormalizeCallsign(string? callsign) =>
-        callsign?.Trim().ToUpperInvariant() is { } c && Callsign().IsMatch(c) ? c : null;
+        callsign?.Trim().ToUpperInvariant() is { } c && IsProfileCallsign(c) ? c : null;
+
+    /// <summary>
+    /// The rule of a profile callsign, <c>public.callsign_valid</c> (the check on
+    /// <c>public.profiles.callsign</c>, F285): a prefix of 1-4, an optional slash, a base of
+    /// 1-8 and an optional suffix of 1-4, so 2-18 characters. Cases:
+    /// <c>profile_callsign_cases.json</c> of the backend. Checked again here so nothing
+    /// else ever reaches the node as a login.
+    /// </summary>
+    public static bool IsProfileCallsign(string callsign) => ProfileCallsign().IsMatch(callsign);
 
     public static string Create(string callsign, int ssid)
     {
@@ -33,6 +41,6 @@ public static partial class ClusterLogin
     }
 
     // \z, not $: $ would let a final newline through.
-    [GeneratedRegex(@"^[A-Z0-9]{1,8}(?:/[A-Z0-9]{1,8}){0,2}\z")]
-    private static partial Regex Callsign();
+    [GeneratedRegex(@"^[A-Z0-9]{1,4}/?[A-Z0-9]{1,8}(?:/[A-Z0-9]{1,4})?\z")]
+    private static partial Regex ProfileCallsign();
 }

@@ -9,7 +9,9 @@ namespace HamQso.Spots.Infrastructure.Alerts;
 /// match_alerts (ham_qso_supabase/supabase/functions/match_alerts/types.ts)
 /// without us_states, which Supabase resolves, plus the POTA location and
 /// <c>respot</c> (F101: false for a new spot, true for a spot already seen that a
-/// new spotter spotted again).
+/// new spotter spotted again) and <c>spotters</c> (F09 «Spottati da»: every
+/// station that spotted or heard it, the skimmers of an RBN spot; a respot: its
+/// new spotter). Supabase finds their area with private.spot_heard_from.
 /// </summary>
 public static class AlertSpotPayload
 {
@@ -32,6 +34,7 @@ public static class AlertSpotPayload
             ["latitude"] = spot.Latitude,
             ["longitude"] = spot.Longitude,
             ["spotter"] = spot.Spotters.Count > 0 ? spot.Spotters[0] : null,
+            ["spotters"] = spot.Spotters,
             ["comment"] = spot.Comment,
             ["spot_time"] = spot.SpotTime.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
             ["respot"] = respot,

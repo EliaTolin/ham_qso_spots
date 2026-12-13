@@ -64,6 +64,16 @@ public class SupabaseAlertNotifierTests
     }
 
     [Fact]
+    public void F09_every_spotter_goes_in_spotters_for_the_area_of_who_spotted_it()
+    {
+        var spot = Dx("CW 12 dB 25 WPM CQ") with { Spotters = ["W3LPL-#", "DK8NE-#"] };
+
+        Assert.Equal(["W3LPL-#", "DK8NE-#"], (IEnumerable<string>)AlertSpotPayload.From(spot)["spotters"]!);
+        Assert.Equal(["IK2ABC"], (IEnumerable<string>)AlertSpotPayload.From(spot with { Spotters = ["IK2ABC"] }, respot: true)["spotters"]!);
+        Assert.Empty((IEnumerable<string>)AlertSpotPayload.From(spot with { Spotters = [] })["spotters"]!);
+    }
+
+    [Fact]
     public async Task F183_a_batch_past_500_spots_goes_in_calls_of_500_none_is_dropped()
     {
         var handler = new RecordingHandler();

@@ -70,6 +70,34 @@ public class PacketHandlerTests
     }
 
     [Fact]
+    public async Task F295_the_Fldigi_TEST_marks_ADIF_connected_and_logs_nothing()
+    {
+        var server = new Server();
+        server.Directory.Set(new HashSet<int> { 20001 });
+
+        Assert.Equal(PacketOutcome.Known, server.Handler.Handle(20001, Home, Encoding.ASCII.GetBytes(Packets.FldigiTest)));
+        Assert.Empty(server.Outbox.Snapshot());
+
+        await server.Seen.FlushAsync(server.Api, TestContext.Current.CancellationToken);
+        var port = Assert.Single(Assert.Single(server.Api.Seen)["ports"]!.AsArray())!;
+        Assert.Equal(20001, (int)port["port"]!);
+        Assert.Equal("ADIF", (string?)port["program"]);
+    }
+
+    [Fact]
+    public void F295_a_Fldigi_QSO_waits_for_the_backend_from_program_ADIF()
+    {
+        var server = new Server();
+        server.Directory.Set(new HashSet<int> { 20001 });
+
+        Assert.Equal(PacketOutcome.Known, server.Handler.Handle(20001, Home, Encoding.ASCII.GetBytes(Packets.FldigiQso)));
+
+        var qso = Assert.Single(server.Outbox.Snapshot());
+        Assert.Equal("ADIF", qso.Program);
+        Assert.Equal("K1ABC", (string?)qso.Qso["call"]);
+    }
+
+    [Fact]
     public void Unknown_packets_are_ignored()
     {
         var server = new Server();

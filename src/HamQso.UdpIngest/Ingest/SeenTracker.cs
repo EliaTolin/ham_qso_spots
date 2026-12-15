@@ -5,9 +5,10 @@ namespace HamQso.UdpIngest.Ingest;
 
 /// <summary>
 /// What log_ports_seen receives once a minute: per port, the last packet of a known format (the app shows "program
-/// connected") and the QSO refused by the limit of the minute (refused_limit, the app shows "too many QSO in a minute")
-/// or of the UTC day (refused_daily_limit, B437); by program and format, the QSO that never reached log_ingest_qso
-/// (over the limits, or dropped) and the stray alerts that could not be sent. Kept and sent again when the backend does not answer.
+/// connected") and the QSO refused by the limit of the minute (refused_limit, the app shows "too many QSO in a
+/// minute") or of the UTC day (refused_daily_limit, B437); by program and format, the QSO that never reached
+/// log_ingest_qso (over the limits, or dropped) and the stray alerts that could not be sent. Kept and sent again when
+/// the backend does not answer.
 /// </summary>
 internal sealed class SeenTracker
 {

@@ -26,7 +26,10 @@ internal sealed class IngestOptions
     [Range(1, 10_000)]
     public int PortQsosPerMinute { get; set; } = 30;
 
-    /// <summary>B437: a whole log sent by a program at PortQsosPerMinute fits in a day (5000 stopped F5PBG's).</summary>
+    /// <summary>
+    /// B437: a log of up to 20,000 QSO sent at PortQsosPerMinute fits in one UTC day (5000 stopped F5PBG's); a whole
+    /// log goes through the ADIF import.
+    /// </summary>
     [Range(1, 1_000_000)]
     public int PortQsosPerDay { get; set; } = 20_000;
 

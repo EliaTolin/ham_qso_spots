@@ -3,7 +3,6 @@ using HamQso.Spots.Application.Proxy;
 
 namespace HamQso.UdpIngest.Limits;
 
-/// <summary>Why a packet is not read.</summary>
 /// <summary>What <see cref="IngestLimits.TryQso"/> says of one more QSO on a port.</summary>
 internal enum QsoVerdict
 {
@@ -14,6 +13,7 @@ internal enum QsoVerdict
     DayLimit,
 }
 
+/// <summary>Why a packet is not read.</summary>
 internal enum PacketVerdict
 {
     Accepted,

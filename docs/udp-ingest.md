@@ -37,8 +37,8 @@ It is a separate service from the spot server: its own image, its own Coolify ap
    up the others. On stop the listener stops first, then what waits is written to `SpoolPath` and read back at start
    (an unreadable line is skipped and reported, the others are loaded).
 6. **Reports** its errors to `error_events` (`public.error_ingest_server`, origin `server`, function `log_ingest`) and,
-   once a minute, the ports seen and the refused (by the minute or by the day) or dropped QSO (`public.log_ports_seen` → `private.log_ports`,
-   `private.log_ingest_daily`). No external SDK, no IP address stored.
+   once a minute, the ports seen and the refused (by the minute or by the day) or dropped QSO
+   (`public.log_ports_seen` → `private.log_ports`, `private.log_ingest_daily`). No external SDK, no IP address stored.
 
 ## Deploy
 

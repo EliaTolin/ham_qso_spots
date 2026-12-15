@@ -26,8 +26,9 @@ internal sealed class IngestOptions
     [Range(1, 10_000)]
     public int PortQsosPerMinute { get; set; } = 30;
 
+    /// <summary>B437: a whole log sent by a program at PortQsosPerMinute fits in a day (5000 stopped F5PBG's).</summary>
     [Range(1, 1_000_000)]
-    public int PortQsosPerDay { get; set; } = 5000;
+    public int PortQsosPerDay { get; set; } = 20_000;
 
     [Range(1, 1000)]
     public int AddressMaxPorts { get; set; } = 5;

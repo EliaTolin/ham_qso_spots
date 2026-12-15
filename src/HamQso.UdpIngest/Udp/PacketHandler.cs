@@ -118,10 +118,11 @@ internal sealed class PacketHandler(
         seen.Packet(port, decoded.Program, now);
         foreach (var qso in decoded.Qsos)
         {
-            if (!limits.TryQso(port))
+            var verdict = limits.TryQso(port);
+            if (verdict != QsoVerdict.Accepted)
             {
                 stats.QsoLimit();
-                seen.RefusedLimit(port, decoded.Program, format);
+                seen.RefusedLimit(port, decoded.Program, format, verdict);
                 continue;
             }
             if (!outbox.TryAdd(new PendingQso(port, decoded.Program, format, qso, now)))

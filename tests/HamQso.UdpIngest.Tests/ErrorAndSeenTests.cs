@@ -1,4 +1,5 @@
 using HamQso.UdpIngest.Ingest;
+using HamQso.UdpIngest.Limits;
 
 namespace HamQso.UdpIngest.Tests;
 
@@ -38,11 +39,11 @@ public class ErrorAndSeenTests
     {
         var server = new Server();
         server.Seen.Packet(20001, "WSJT-X", server.Time.GetUtcNow());
-        server.Seen.RefusedLimit(20001, "WSJT-X", "wsjtx");
+        server.Seen.RefusedLimit(20001, "WSJT-X", "wsjtx", QsoVerdict.MinuteLimit);
         server.Api.Fail = () => new BackendUnavailableException("down");
 
         await Assert.ThrowsAsync<BackendUnavailableException>(() => server.Seen.FlushAsync(server.Api, TestContext.Current.CancellationToken));
-        server.Seen.RefusedLimit(20001, "WSJT-X", "wsjtx");
+        server.Seen.RefusedLimit(20001, "WSJT-X", "wsjtx", QsoVerdict.MinuteLimit);
         server.Api.Fail = () => null;
         await server.Seen.FlushAsync(server.Api, TestContext.Current.CancellationToken);
 

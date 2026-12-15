@@ -167,27 +167,37 @@ public class IngestLimitsTests
     {
         var limits = Limits();
 
-        var taken = Enumerable.Range(0, 40).Count(_ => limits.TryQso(20001));
+        var verdicts = Enumerable.Range(0, 40).Select(_ => limits.TryQso(20001)).ToList();
 
-        Assert.Equal(30, taken);
-        Assert.True(limits.TryQso(20002));
+        Assert.Equal(30, verdicts.Count(v => v == QsoVerdict.Accepted));
+        Assert.All(verdicts.Skip(30), v => Assert.Equal(QsoVerdict.MinuteLimit, v));
+        Assert.Equal(QsoVerdict.Accepted, limits.TryQso(20002));
         time.Advance(TimeSpan.FromMinutes(1));
-        Assert.True(limits.TryQso(20001));
+        Assert.Equal(QsoVerdict.Accepted, limits.TryQso(20001));
     }
 
+    // B437 (F5PBG, 14 and 15/12/2026): a whole log sent at 30 a minute stopped at 5000 a day, and the refusal looked
+    // like the one of the minute. The day allows 20,000 now, and past it the refusal says it is the day's.
     [Fact]
-    public void At_most_5000_QSO_a_UTC_day_on_a_port_then_again_after_midnight()
+    public void At_most_20000_QSO_a_UTC_day_on_a_port_refused_as_the_day_limit_then_again_after_midnight()
     {
+        Assert.Equal(20_000, new IngestOptions().PortQsosPerDay);
         var limits = Limits();
         var taken = 0;
-        for (var m = 0; m < 200; m++)
+        var last = QsoVerdict.Accepted;
+        for (var m = 0; m < 700; m++)
         {
-            for (var q = 0; q < 30; q++) taken += limits.TryQso(20001) ? 1 : 0;
+            for (var q = 0; q < 30; q++)
+            {
+                last = limits.TryQso(20001);
+                taken += last == QsoVerdict.Accepted ? 1 : 0;
+            }
             time.Advance(TimeSpan.FromMinutes(1));
         }
-        Assert.Equal(5000, taken);
+        Assert.Equal(20_000, taken);
+        Assert.Equal(QsoVerdict.DayLimit, last);
 
         time.SetUtcNow(new DateTimeOffset(2026, 12, 10, 0, 0, 1, TimeSpan.Zero));
-        Assert.True(limits.TryQso(20001));
+        Assert.Equal(QsoVerdict.Accepted, limits.TryQso(20001));
     }
 }

@@ -15,9 +15,9 @@ public class StrayTests
     private const int Active = 20001;
     private const int Old = 24817;
 
-    private static Server ServerWithOnePort()
+    private static Server ServerWithOnePort(IngestOptions? options = null)
     {
-        var server = new Server();
+        var server = new Server(options);
         server.Directory.Set(new HashSet<int> { Active });
         return server;
     }
@@ -187,7 +187,24 @@ public class StrayTests
 
         var port = Assert.Single(server.Api.Seen.Single()["ports"]!.AsArray())!;
         Assert.Equal((Active, 1, "WSJT-X"), ((int)port["port"]!, (int)port["refused_limit"]!, (string?)port["program"]));
+        Assert.Null(port["refused_daily_limit"]);
         Assert.NotNull(port["at"]);
+    }
+
+    // B437 (F5PBG): past the QSO of the day the app said «too many QSO in one minute»; the day has its own reason.
+    [Fact]
+    public async Task A_QSO_refused_by_the_day_limit_is_counted_apart_on_its_port_and_its_program()
+    {
+        var server = ServerWithOnePort(new IngestOptions { PortQsosPerDay = 2 });
+        for (var i = 0; i < 3; i++) server.Handler.Handle(Active, Home, Wsjtx());
+
+        await server.Seen.FlushAsync(server.Api, TestContext.Current.CancellationToken);
+
+        var body = server.Api.Seen.Single();
+        var port = Assert.Single(body["ports"]!.AsArray())!;
+        Assert.Equal((1, null), ((int)port["refused_daily_limit"]!, (int?)port["refused_limit"]));
+        var counter = Assert.Single(body["counters"]!.AsArray())!;
+        Assert.Equal((1, 0), ((int)counter["refused_daily_limit"]!, (int)counter["refused_limit"]!));
     }
 
     private sealed class ListLogger<T> : ILogger<T>

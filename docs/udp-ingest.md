@@ -14,7 +14,8 @@ It is a separate service from the spot server: its own image, its own Coolify ap
    - 5000 packets a second in all;
    - 600 packets a minute per port (WSJT-X sends a status a second: far below);
    - an address that writes to more than 5 ports in an hour is ignored for 24 h (a scanner; IPv6 by /64);
-   - 30 QSO a minute and 5000 a day per port;
+   - 30 QSO a minute and 20,000 a UTC day per port (B437: 5000 stopped a whole log sent at 30 a minute); a QSO
+     refused by the day is reported apart (`refused_daily_limit`), so the app does not say "too many in a minute";
    - a source (address and port) that sent a packet of a logging program to a port is trusted on that port for 24 h:
      never blocked as a scanner there, and counted apart with 6000 packets a minute. A flood of spoofed packets, or
      other users behind the same address (carrier-grade NAT), do not shut a working program out.
@@ -36,7 +37,7 @@ It is a separate service from the spot server: its own image, its own Coolify ap
    up the others. On stop the listener stops first, then what waits is written to `SpoolPath` and read back at start
    (an unreadable line is skipped and reported, the others are loaded).
 6. **Reports** its errors to `error_events` (`public.error_ingest_server`, origin `server`, function `log_ingest`) and,
-   once a minute, the ports seen and the refused or dropped QSO (`public.log_ports_seen` → `private.log_ports`,
+   once a minute, the ports seen and the refused (by the minute or by the day) or dropped QSO (`public.log_ports_seen` → `private.log_ports`,
    `private.log_ingest_daily`). No external SDK, no IP address stored.
 
 ## Deploy
@@ -79,7 +80,7 @@ to `127.0.0.1,<new address>`: until then the log says `/health not on …` and `
 | `Ingest:BindAddress` | `::` | dual stack |
 | `Ingest:GlobalPacketsPerSecond` | 5000 | |
 | `Ingest:PortPacketsPerMinute` | 600 | |
-| `Ingest:PortQsosPerMinute`, `PortQsosPerDay` | 30, 5000 | |
+| `Ingest:PortQsosPerMinute`, `PortQsosPerDay` | 30, 20000 | |
 | `Ingest:AddressMaxPorts`, `AddressBlock` | 5, 24 h | |
 | `Ingest:MaxPending` | 10,000 | QSO waiting for Supabase |
 | `Ingest:RetryInterval`, `PortsRefresh`, `SeenFlush` | 30 s, 30 s, 1 min | |

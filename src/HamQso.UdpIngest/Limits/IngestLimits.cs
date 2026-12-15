@@ -4,6 +4,16 @@ using HamQso.Spots.Application.Proxy;
 namespace HamQso.UdpIngest.Limits;
 
 /// <summary>Why a packet is not read.</summary>
+/// <summary>What <see cref="IngestLimits.TryQso"/> says of one more QSO on a port.</summary>
+internal enum QsoVerdict
+{
+    Accepted,
+    /// <summary>The port already took <see cref="IngestOptions.PortQsosPerMinute"/> QSO this minute.</summary>
+    MinuteLimit,
+    /// <summary>The port already took <see cref="IngestOptions.PortQsosPerDay"/> QSO this UTC day (B437).</summary>
+    DayLimit,
+}
+
 internal enum PacketVerdict
 {
     Accepted,
@@ -109,8 +119,8 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
         }
     }
 
-    /// <summary>One more QSO to log on the port: false past the limits of the minute or of the UTC day (not counted).</summary>
-    public bool TryQso(int port)
+    /// <summary>One more QSO to log on the port, or which limit refuses it (the day first; a refusal is not counted).</summary>
+    public QsoVerdict TryQso(int port)
     {
         var now = time.GetUtcNow();
         lock (gate)
@@ -128,10 +138,11 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
                 c.QsoDay = day;
                 c.QsosToday = 0;
             }
-            if (c.QsosThisMinute >= options.PortQsosPerMinute || c.QsosToday >= options.PortQsosPerDay) return false;
+            if (c.QsosToday >= options.PortQsosPerDay) return QsoVerdict.DayLimit;
+            if (c.QsosThisMinute >= options.PortQsosPerMinute) return QsoVerdict.MinuteLimit;
             c.QsosThisMinute++;
             c.QsosToday++;
-            return true;
+            return QsoVerdict.Accepted;
         }
     }
 

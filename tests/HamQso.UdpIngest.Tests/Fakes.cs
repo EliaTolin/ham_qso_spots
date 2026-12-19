@@ -30,6 +30,9 @@ internal sealed class FakeIngestApi : IIngestApi
     public List<JsonObject> Seen { get; } = [];
     public List<JsonObject> Errors { get; } = [];
     public HashSet<int> Active { get; set; } = [];
+    public HashSet<int> Diagnosed { get; set; } = [];
+    public List<UdpSample> Samples { get; } = [];
+    public bool Stored { get; set; } = true;
 
     /// <summary>What the next calls do: null answers, otherwise the exception thrown.</summary>
     public Func<Exception?> Fail { get; set; } = () => null;
@@ -38,10 +41,17 @@ internal sealed class FakeIngestApi : IIngestApi
 
     public string? StrayKind { get; set; } = "wrong";
 
-    public Task<IReadOnlySet<int>> ActivePortsAsync(CancellationToken cancellationToken)
+    public Task<ActivePorts> ActivePortsAsync(CancellationToken cancellationToken)
     {
         Throw();
-        return Task.FromResult<IReadOnlySet<int>>(Active);
+        return Task.FromResult(new ActivePorts(Active, Diagnosed));
+    }
+
+    public Task<bool> DiagnosticAsync(UdpSample sample, CancellationToken cancellationToken)
+    {
+        Throw();
+        Samples.Add(sample);
+        return Task.FromResult(Stored);
     }
 
     public Task<string> IngestQsoAsync(PendingQso qso, CancellationToken cancellationToken)
@@ -88,7 +98,8 @@ internal sealed class Server
         Outbox = new QsoOutbox(Options);
         Errors = new ErrorReporter(Time, NullLogger<ErrorReporter>.Instance);
         StraySender = new StraySender(Api, Seen, NullLogger<StraySender>.Instance);
-        Handler = new PacketHandler(Limits, Directory, Outbox, StraySender, Seen, Stats, Errors, Time);
+        SampleSender = new SampleSender(Api, NullLogger<SampleSender>.Instance);
+        Handler = new PacketHandler(Limits, Directory, Outbox, StraySender, SampleSender, Seen, Stats, Errors, Time);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero));
@@ -102,11 +113,18 @@ internal sealed class Server
     public PacketHandler Handler { get; }
     public FakeIngestApi Api { get; } = new();
     public StraySender StraySender { get; }
+    public SampleSender SampleSender { get; }
 
     /// <summary>Sends the stray alerts waiting, as the background loop does.</summary>
     public async Task SendStraysAsync()
     {
         while (StraySender.TryTake(out var stray)) await StraySender.SendAsync(stray, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Sends the samples waiting (F314), as the background loop does.</summary>
+    public async Task SendSamplesAsync()
+    {
+        while (SampleSender.TryTake(out var sample)) await SampleSender.SendAsync(sample, TestContext.Current.CancellationToken);
     }
 
     public QsoSender Sender() => new(Outbox, Api, Errors, Seen, new BackendStatus(Time), Options, Time, NullLogger<QsoSender>.Instance);

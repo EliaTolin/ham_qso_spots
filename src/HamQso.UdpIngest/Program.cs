@@ -25,6 +25,8 @@ builder.Services.AddSingleton<ErrorReporter>();
 builder.Services.AddSingleton<BackendStatus>();
 builder.Services.AddSingleton<StraySender>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StraySender>());
+builder.Services.AddSingleton<SampleSender>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SampleSender>());
 builder.Services.AddSingleton<PacketHandler>();
 // Both clients call only our own services (Supabase, Uptime Kuma): the handler of the spots server all the same (B361).
 builder.Services.AddHttpClient<IIngestApi, SupabaseIngestApi>(c => c.Timeout = TimeSpan.FromSeconds(15)).AsOutbound();
@@ -47,7 +49,7 @@ if (healthSkipped.Count > 0)
 {
     HealthUrls.LogSkipped(app.Logger, string.Join(", ", healthSkipped));
 }
-app.MapGet("/health", (UdpListener listener, PortDirectory ports, QsoOutbox outbox, BackendStatus backend, PacketStats stats, QsoSender sender, StraySender strays, ErrorReporter errors) =>
+app.MapGet("/health", (UdpListener listener, PortDirectory ports, QsoOutbox outbox, BackendStatus backend, PacketStats stats, QsoSender sender, StraySender strays, SampleSender samples, ErrorReporter errors) =>
 {
     var body = new Dictionary<string, object?>
     {
@@ -56,6 +58,7 @@ app.MapGet("/health", (UdpListener listener, PortDirectory ports, QsoOutbox outb
         ["ports_loaded"] = ports.Loaded,
         ["waiting"] = outbox.Count,
         ["strays_waiting"] = strays.Waiting,
+        ["samples_waiting"] = samples.Waiting,
         ["errors_waiting"] = errors.Waiting,
         ["backend"] = backend.Health,
         ["backend_ok_at"] = backend.LastOk,

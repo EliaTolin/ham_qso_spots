@@ -39,6 +39,12 @@ It is a separate service from the spot server: its own image, its own Coolify ap
 6. **Reports** its errors to `error_events` (`public.error_ingest_server`, origin `server`, function `log_ingest`) and,
    once a minute, the ports seen and the refused (by the minute or by the day) or dropped QSO
    (`public.log_ports_seen` → `private.log_ports`, `private.log_ingest_daily`). No external SDK, no IP address stored.
+7. **Samples** (F314, remote diagnostics) a packet it does not recognize, only on a port whose owner has the diagnostics
+   on (`diagnostics` of `public.log_ports_active`, read with the ports): the first 200 characters (control characters
+   as `.`), the reason and the size go once, in the background, to the edge function `log_ingest_diagnostic`
+   (`Ingest/SampleSender.cs`), which cleans the line as every diagnostic line and stores it with
+   `public.log_ingest_diagnostic` in the log of the owner of the port, only while its diagnostics is on (checked again
+   there). At most 10 a minute per port; a sample that fails is lost. Diagnostics off: nothing leaves the service.
 
 ## Deploy
 
@@ -52,7 +58,7 @@ It is a separate service from the spot server: its own image, its own Coolify ap
 | Domain | Coolify, service `udpingest`: `https://udp.hamqso.app:18261` (the `:18261` is the port Traefik calls). Only `https://udp.hamqso.app/health` answers, every other path 404 |
 | Files | `ulimits.nofile` 16384 (10,000 sockets + HTTP); volume `udpingest-spool` on `/data` |
 | Secrets | `SUPABASE_SECRET_KEY` (the secret key of the project); `UPTIME_KUMA_PUSH_URL` stays empty (the monitor reads `/health`) |
-| Database | migration `20270101000100_f261_udp_ingest.sql` of `ham_qso_supabase`, before the service |
+| Database | migrations `20270101000100_f261_udp_ingest.sql` and `20270101009200_f314_udp_sample.sql` and the edge function `log_ingest_diagnostic` of `ham_qso_supabase`, before the service |
 
 Before the first deploy, check that nothing on the host uses the range or the health port:
 `ss -Hlnu | awk '{print $4}' | grep -E ':(2[0-9]{4})$'` and `ss -Hlnt | grep ':18261 '` (empty).
@@ -92,7 +98,7 @@ to `127.0.0.1,<new address>`: until then the log says `/health not on …` and `
 ## Monitoring
 
 - `GET https://udp.hamqso.app/health` (or `http://127.0.0.1:18261/health` on the host): ports open, active ports,
-  `backend` (`ok` while Supabase answered in the last two minutes, else `failing`), QSO waiting, errors waiting, the packet
+  `backend` (`ok` while Supabase answered in the last two minutes, else `failing`), QSO waiting, errors waiting, stray alerts and diagnostic samples waiting, the packet
   counters (`received`, `global_limit`, `address_blocked`, `port_flood`, `inactive_port`, `ignored`, `known`, `qsos`,
   `qso_limit`, `dropped`), the results of Supabase and `backend_ok_at`. 503 when no port listens (the Docker
   healthcheck); fewer ports than the range are reported as `log_ingest_bind_failed`.

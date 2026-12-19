@@ -34,7 +34,9 @@ internal enum PacketVerdict
 /// <item>a port: PortPacketsPerMinute packets a minute (WSJT-X sends a status a second and a heartbeat every 15 s);</item>
 /// <item>QSO to log on a port: PortQsosPerMinute a minute and PortQsosPerDay a UTC day (<see cref="TryQso"/>);</item>
 /// <item>a stray alert (a QSO on a port that is not active): one call an hour for each port and base callsign
-///   (<see cref="TryStray"/>).</item>
+///   (<see cref="TryStray"/>);</item>
+/// <item>F314, the sample of a packet not recognized: <see cref="SamplesPerMinute"/> a minute per port
+///   (<see cref="TrySample"/>).</item>
 /// </list>
 /// A source that sent a packet of a logging program to a port (<see cref="Trust"/>) is, on that port, for
 /// TrustedFor: never blocked as a scanner, and counted apart with ten times the packets a minute. So a flood of
@@ -47,6 +49,9 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
     private static readonly TimeSpan TrustedFor = TimeSpan.FromHours(24);
     internal static readonly TimeSpan StrayEvery = TimeSpan.FromHours(1);
     private const int TrustedPacketsFactor = 10;
+
+    /// <summary>F314: the samples of one port in a minute; enough to see what a program sends, not a flood of calls.</summary>
+    internal const int SamplesPerMinute = 10;
 
     private readonly Lock gate = new();
     private readonly Dictionary<int, PortCounters> ports = [];
@@ -146,6 +151,25 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
         }
     }
 
+    /// <summary>F314: one more sample of a packet not recognized on the port (a refusal is not counted).</summary>
+    public bool TrySample(int port)
+    {
+        var now = time.GetUtcNow();
+        lock (gate)
+        {
+            var c = Counters(port);
+            var minute = now.ToUnixTimeSeconds() / 60;
+            if (c.SampleMinute != minute)
+            {
+                c.SampleMinute = minute;
+                c.Samples = 0;
+            }
+            if (c.Samples >= SamplesPerMinute) return false;
+            c.Samples++;
+            return true;
+        }
+    }
+
     /// <summary>
     /// The stray alert of <paramref name="baseCallsign"/> on <paramref name="port"/> can be sent: false when it was in
     /// the last <see cref="StrayEvery"/>, or when MaxTrackedAddresses pairs are already waiting their hour.
@@ -228,6 +252,8 @@ internal sealed class IngestLimits(TimeProvider time, IngestOptions options)
         public int QsosThisMinute;
         public long QsoDay = -1;
         public int QsosToday;
+        public long SampleMinute = -1;
+        public int Samples;
     }
 
     private sealed class AddressState

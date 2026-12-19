@@ -30,11 +30,47 @@ public sealed class SupabaseIngestApiTests
 
         var ports = await api.ActivePortsAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(1001, ports.Count);
-        Assert.Contains(29999, ports);
+        Assert.Equal(1001, ports.Ports.Count);
+        Assert.Contains(29999, ports.Ports);
+        Assert.Empty(ports.Diagnosed);
         Assert.Equal(
             ["https://example.supabase.co/rest/v1/rpc/log_ports_active?order=port&limit=1000&offset=0",
              "https://example.supabase.co/rest/v1/rpc/log_ports_active?order=port&limit=1000&offset=1000"], urls);
+    }
+
+    [Fact]
+    public async Task The_ports_with_the_diagnostics_on_are_read_from_the_column_diagnostics()
+    {
+        var api = Api(_ => Ok("[{\"port\":20001,\"diagnostics\":true},{\"port\":20002,\"diagnostics\":false},{\"port\":20003}]"));
+
+        var ports = await api.ActivePortsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([20001, 20002, 20003], ports.Ports.Order());
+        Assert.Equal([20001], ports.Diagnosed);
+    }
+
+    [Fact]
+    public async Task A_sample_goes_to_the_edge_function_with_the_secret_key_port_line_and_version()
+    {
+        HttpRequestMessage? sent = null;
+        string? body = null;
+        var api = Api(request =>
+        {
+            sent = request;
+            body = request.Content!.ReadAsStringAsync().Result;
+            return Ok("{\"success\":true,\"stored\":true}");
+        });
+
+        var stored = await api.DiagnosticAsync(new UdpSample(20001, "UDP: x"), TestContext.Current.CancellationToken);
+
+        Assert.True(stored);
+        Assert.Equal("https://example.supabase.co/functions/v1/log_ingest_diagnostic", sent!.RequestUri!.ToString());
+        Assert.Equal("sb_secret_test", sent.Headers.GetValues("apikey").Single());
+        var json = System.Text.Json.Nodes.JsonNode.Parse(body!)!;
+        Assert.Equal((20001, "UDP: x", ErrorReporter.Version), ((int)json["port"]!, (string?)json["line"], (string?)json["version"]));
+        Assert.False(await Api(_ => Ok("{\"success\":true,\"stored\":false}")).DiagnosticAsync(new UdpSample(20001, "UDP: x"), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BackendUnavailableException>(() =>
+            Api(_ => new HttpResponseMessage(HttpStatusCode.NotFound)).DiagnosticAsync(new UdpSample(20001, "UDP: x"), TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -492,7 +492,7 @@ Authorization: Bearer <access_token>
 Accept: text/event-stream
 ```
 
-- **Who**: every HamQSO user, anonymous ones included. HamQRG users get `403 not_allowed`. A **protected callsign** (F107) is only for the signed-in account that protects it, whatever the prefix or suffix: anyone else gets `403 callsign_protected`.
+- **Who**: every HamQSO user, anonymous ones included. HamQRG users get `403 not_allowed`. A **protected callsign** (F107) is only for the signed-in account that protects it, whatever the prefix or suffix: anyone else gets `403 callsign_protected`. If it becomes protected while a stream is open, the stream closes without `event: end`: open it again and the answer is the 403.
 - **`{callsign}`**: as for the RBN. The server listens to its base call and to the base call with `/P`, `/M`, `/QRP`, `/MM`, `/A`. A call with a prefix (`EA8/IU4VRB`) cannot be followed as such: PSK Reporter has no filter for it, so the stream is the one of its base call.
 - **What is left out**: CW and phone (CW is the RBN's), reports without a mode, a station hearing itself.
 - **Limits**: as for the RBN (2 streams per user; anonymous users 4 per client address and 300 on the server), **counted apart** from the RBN's.
@@ -537,7 +537,7 @@ data: {"feed":"reconnecting"}
 | `401` | empty | No token, or not a valid Supabase token |
 | `403` | `{"error": "not_allowed"}` / `{"error": "callsign_protected"}` | Reader project / protected by someone else |
 | `429` | `{"error": "too_many_streams", "retry_after_s": 30}` + `Retry-After` | As for the RBN |
-| `429` | `{"error": "busy", "retry_after_s": 30}` + `Retry-After` | 300 anonymous streams on the server; or, for a protected callsign, the user's profile cannot be read now |
+| `429` | `{"error": "busy", "retry_after_s": 30}` + `Retry-After` | 300 anonymous streams on the server; or the server cannot tell now whether the callsign is protected (just started, or Supabase not answering) |
 
 ## REST: `GET /v1/rbn/skimmers` (who is listening, F71)
 

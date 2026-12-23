@@ -117,7 +117,7 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task B533_the_alerts_go_out_by_themselves_and_a_failed_call_is_tried_again_after_30_s()
+    public async Task B533_the_alerts_go_out_by_themselves_and_a_failed_call_is_tried_again_after_1_minute()
     {
         var alerts = new FailsOnce();
         var queue = new AlertQueue(alerts, time, NullLogger<AlertQueue>.Instance);
@@ -127,7 +127,7 @@ public sealed class WorkerTests : IDisposable
         await worker.StartAsync(TestContext.Current.CancellationToken);
         await WaitFor(() => time.Timers == 1);
         Assert.Equal(1, alerts.Calls);
-        time.Advance(TimeSpan.FromSeconds(30));
+        time.Advance(TimeSpan.FromMinutes(1));
         await WaitFor(() => alerts.Calls == 2);
         await worker.StopAsync(TestContext.Current.CancellationToken);
     }

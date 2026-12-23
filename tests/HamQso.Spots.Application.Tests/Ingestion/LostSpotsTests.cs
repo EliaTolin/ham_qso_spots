@@ -70,7 +70,7 @@ public sealed class LostSpotsTests : IDisposable
         Assert.Equal([500, 500, 201], alerts.Calls.Select(c => c.Count));
         Assert.Equal(701, alerts.Delivered.Count);
 
-        await Pass(TimeSpan.FromSeconds(30));
+        await Pass(TimeSpan.FromMinutes(1));
 
         Assert.Equal(1201, alerts.Delivered.Select(a => a.Spot.SpotKey).Distinct().Count());
         Assert.Equal(1201, alerts.Delivered.Count);
@@ -102,19 +102,33 @@ public sealed class LostSpotsTests : IDisposable
     }
 
     [Fact]
+    public async Task With_new_spots_arriving_during_every_call_a_failed_group_still_gets_its_turn()
+    {
+        alerts.FailCalls(1);
+        await Receive(Dx("JA1ABC"));
+        await SendAlerts();
+        time.Advance(TimeSpan.FromMinutes(1));
+        await Receive(Dx("VK2XYZ"));
+
+        await SendAlerts();
+
+        Assert.Equal(["JA1ABC", "VK2XYZ"], alerts.Delivered.Select(a => a.Spot.Callsign));
+    }
+
+    [Fact]
     public async Task A_call_that_times_out_is_tried_again_and_does_not_stop_the_source()
     {
         alerts.FailCalls(1, new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout"));
 
         await Receive(Dx("JA1ABC"));
         await SendAlerts();
-        await Pass(TimeSpan.FromSeconds(30));
+        await Pass(TimeSpan.FromMinutes(1));
 
         Assert.Equal("JA1ABC", Assert.Single(alerts.Delivered).Spot.Callsign);
     }
 
     [Fact]
-    public async Task The_waits_grow_from_30_s_and_after_6_attempts_the_group_is_given_up()
+    public async Task The_waits_grow_from_1_minute_and_after_5_attempts_the_group_is_given_up()
     {
         alerts.FailCalls(int.MaxValue);
         await Receive(Dx("JA1ABC"));
@@ -122,7 +136,7 @@ public sealed class LostSpotsTests : IDisposable
 
         await Pass(TimeSpan.FromMinutes(14));
 
-        Assert.Equal([0, 30, 90, 210, 450, 750], alerts.Times.Select(t => (t - Now).TotalSeconds));
+        Assert.Equal([0, 60, 180, 420, 720], alerts.Times.Select(t => (t - Now).TotalSeconds));
     }
 
     [Fact]
@@ -149,12 +163,12 @@ public sealed class LostSpotsTests : IDisposable
     }
 
     [Fact]
-    public async Task When_the_call_worked_but_its_answer_was_lost_the_same_rows_go_again_so_Supabase_recognises_them()
+    public async Task A_new_attempt_sends_the_same_rows_so_Supabase_recognises_those_already_alerted()
     {
         alerts.FailCalls(1);
         await Receive(Dx("JA1ABC"), Dx("JA1ABC", spotter: "DL1XX"));
         await SendAlerts();
-        await Pass(TimeSpan.FromSeconds(30));
+        await Pass(TimeSpan.FromMinutes(1));
 
         Assert.Equal(2, alerts.Calls.Count);
         Assert.Equal(alerts.Calls[0], alerts.Calls[1]);
@@ -216,6 +230,21 @@ public sealed class LostSpotsTests : IDisposable
 
         Assert.Contains(store.Saved, s => s.Callsign == "VK2XYZ");
         Assert.Equal(4, store.Saved.Count);
+    }
+
+    [Fact]
+    public async Task A_spot_Postgres_refuses_does_not_hold_the_others_of_its_batch()
+    {
+        store.Refused = "K3ABC";
+        await Receive(Many(8));
+
+        for (var i = 0; i < 10; i++)
+        {
+            await Pass(TimeSpan.FromMinutes(1));
+            await Receive(Dx($"W{i}AW"));
+        }
+
+        Assert.Equal(7, store.Saved.Count(s => s.Callsign.StartsWith('K')));
     }
 
     [Fact]

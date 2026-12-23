@@ -162,7 +162,8 @@ public sealed partial class IngestSpots(
         {
             // Without a seq the news cannot be ordered: not published.
             LogStepFailed(logger, e, "save");
-            unsaved.Failed(group);
+            // In halves, so that a spot Postgres refuses ends up alone and the others of its batch are saved.
+            foreach (var half in group.Items.Chunk((group.Items.Count + 1) / 2)) unsaved.Failed(group with { Items = half });
             return false;
         }
         foreach (var topic in saved.Select(ForWire).GroupBy(SpotTopics.Of))

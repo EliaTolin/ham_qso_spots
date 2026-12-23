@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HamQso.Spots.Application.Retry;
 
 /// <summary>How much a <see cref="RetryQueue{T}"/> holds and how often it tries.</summary>
@@ -12,11 +14,13 @@ public sealed record RetryLimits(int MaxItems, TimeSpan RetryFrom, TimeSpan Retr
 public sealed record RetryGroup<T>(IReadOnlyList<T> Items, int Attempts = 0);
 
 /// <summary>
-/// B533: work that must survive a failed call, in memory. New items go first, in groups of at most
-/// <see cref="RetryLimits.GroupSize"/>; a group that failed comes back whole after a growing wait. What no longer
+/// B533: work that must survive a failed call, in memory. New items go in groups of at most
+/// <see cref="RetryLimits.GroupSize"/>; a group that failed comes back after a growing wait, before the new ones (or a
+/// steady flow of these would leave it to grow old). What no longer
 /// serves (<paramref name="isAlive"/>), has used its attempts or does not fit is dropped and told to
 /// <paramref name="dropped"/>. Not thread safe.
 /// </summary>
+[SuppressMessage("Naming", "CA1711", Justification = "It is a queue.")]
 public sealed class RetryQueue<T>(RetryLimits limits, TimeProvider time, Func<T, DateTimeOffset, bool> isAlive, Action<int, string> dropped)
 {
     private readonly Queue<T> fresh = new();
@@ -68,17 +72,17 @@ public sealed class RetryQueue<T>(RetryLimits limits, TimeProvider time, Func<T,
 
     private RetryGroup<T>? NextOf(DateTimeOffset now)
     {
-        if (fresh.Count > 0)
-        {
-            var items = new List<T>();
-            while (items.Count < limits.GroupSize && fresh.TryDequeue(out var item)) items.Add(item);
-            return new RetryGroup<T>(items);
-        }
         var due = failed.FindIndex(f => f.At <= now);
-        if (due < 0) return null;
-        var group = failed[due].Group;
-        failed.RemoveAt(due);
-        return group;
+        if (due >= 0)
+        {
+            var group = failed[due].Group;
+            failed.RemoveAt(due);
+            return group;
+        }
+        if (fresh.Count == 0) return null;
+        var items = new List<T>();
+        while (items.Count < limits.GroupSize && fresh.TryDequeue(out var item)) items.Add(item);
+        return new RetryGroup<T>(items);
     }
 
     /// <summary>Over the limit the oldest failed groups go first, then the oldest new items.</summary>

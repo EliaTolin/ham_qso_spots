@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Application.Retry;
 using Microsoft.Extensions.Logging;
@@ -8,14 +9,15 @@ namespace HamQso.Spots.Application.Ingestion;
 /// B533: the alerts waiting for Supabase. <see cref="IngestSpots"/> leaves them here and goes on; the worker sends
 /// them with <see cref="SendDueAsync"/>, one call at a time. A group that fails (an error or a timeout) is tried again
 /// while the others go on. Sending a group twice is safe: Supabase remembers the spots it alerted. The first wait is
-/// longer than the function can last (14 s: US states, then the match), so an attempt never overlaps the one before.
+/// longer than the function can last (about 45 s with every step at its limit), so an attempt never overlaps the one before.
 /// </summary>
+[SuppressMessage("Naming", "CA1711", Justification = "It is the queue of the alerts.")]
 public sealed partial class AlertQueue
 {
-    private static readonly RetryLimits Limits = new(MaxItems: 5000, RetryFrom: TimeSpan.FromSeconds(30), RetryUpTo: TimeSpan.FromMinutes(5))
+    private static readonly RetryLimits Limits = new(MaxItems: 5000, RetryFrom: TimeSpan.FromMinutes(1), RetryUpTo: TimeSpan.FromMinutes(5))
     {
         GroupSize = IAlertNotifier.MaxSpotsPerCall,
-        MaxAttempts = 6,
+        MaxAttempts = 5,
     };
 
     private readonly IAlertNotifier alerts;

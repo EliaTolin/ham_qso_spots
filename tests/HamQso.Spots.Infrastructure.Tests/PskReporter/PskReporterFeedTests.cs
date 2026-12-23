@@ -148,7 +148,6 @@ public sealed class PskReporterFeedTests : IAsyncLifetime
 
         await change.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         Assert.Equal(["IN3FOB", "IN4FOB"], feed.WantedCallsigns());
-        Assert.Equal(3, feed.AskedCallsigns());
         Assert.Equal(RbnFeedState.Down, feed.StateOf("IU2DEMO/P").Status.State);
         Assert.Equal(RbnFeedState.Up, feed.StateOf("IN4FOB").Status.State);
         await Until(() => !topics.Keys.Any(t => t.Contains("IU2DEMO", StringComparison.Ordinal)), "unsubscribed");

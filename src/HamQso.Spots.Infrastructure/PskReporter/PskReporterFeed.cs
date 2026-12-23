@@ -100,13 +100,6 @@ public sealed partial class PskReporterFeed(
     /// <summary>The callsigns subscribed: the listeners' in their order, up to the cap.</summary>
     public IReadOnlyList<string> WantedCallsigns() => Split().Wanted;
 
-    /// <summary>How many callsigns the listeners want, those over the cap included.</summary>
-    public int AskedCallsigns()
-    {
-        var (wanted, over) = Split();
-        return wanted.Count + over.Count;
-    }
-
     private (IReadOnlyList<string> Wanted, HashSet<string> LeftOut) Split()
     {
         var all = listenerList.SelectMany(l => l.Callsigns()).Distinct(StringComparer.Ordinal).ToList();
@@ -163,6 +156,8 @@ public sealed partial class PskReporterFeed(
         var (callsigns, over) = Split();
         if (!over.SetEquals(leftOut))
         {
+            // Once when it starts, not at every change: the protected callsigns come first and are the last to be left out.
+            if (leftOut.Count == 0) LogLeftOut(logger, over.Count, options.Value.PskReporterMaxCallsigns);
             leftOut = over;
             state.Wake();
         }
@@ -193,6 +188,9 @@ public sealed partial class PskReporterFeed(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "PSKReporter feed {Host} not available, retrying: {Reason}")]
     private static partial void LogDropped(ILogger logger, string host, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "PSKReporter feed: {Count} callsigns over the cap of {Cap} are not listened to")]
+    private static partial void LogLeftOut(ILogger logger, int count, int cap);
 
     /// <summary>The state for one callsign: the connection's, or down when the cap leaves the callsign out.</summary>
     private sealed class CallsignState(PskReporterFeed feed, string callsign) : IFeedState

@@ -38,8 +38,8 @@ public sealed class PskHearings(TimeProvider time) : IPskListener
     public static readonly TimeSpan Grace = TimeSpan.FromMinutes(60);
     public const int MaxStations = 200;
 
-    /// <summary>Callsigns kept without a stream: opening and closing many cannot fill the memory.</summary>
-    public const int MaxClosed = 5000;
+    /// <summary>Callsigns kept without a stream: opening and closing many cannot fill the memory, nor the feed's cap (5000).</summary>
+    public const int MaxClosed = 2000;
 
     /// <summary>What a slow client can be behind; then the oldest hearings are lost to it.</summary>
     private const int MaxPending = 1000;

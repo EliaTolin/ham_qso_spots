@@ -70,8 +70,9 @@ public sealed partial class PskReporterFeed(
                 backoff = TimeSpan.FromTicks(Math.Min(MaxBackoff.Ticks, backoff.Ticks * 2));
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
+            // Stopping: MQTTnet gives a request cut short as a timeout, not always as a cancellation.
         }
         finally
         {

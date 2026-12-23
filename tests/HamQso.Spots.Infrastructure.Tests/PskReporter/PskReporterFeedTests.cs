@@ -115,6 +115,26 @@ public sealed class PskReporterFeedTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Stopping_while_a_subscription_waits_for_its_answer_is_a_clean_stop()
+    {
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        broker.InterceptingSubscriptionAsync += _ =>
+        {
+            asked.TrySetResult();
+            return answer.Task;
+        };
+        first.Wanted = ["IN3FOB"];
+        Start();
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        await stop.CancelAsync();
+
+        await running.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        answer.SetResult();
+    }
+
+    [Fact]
     public async Task Over_the_cap_the_first_listener_wins_and_a_callsign_left_out_is_down()
     {
         first.Wanted = ["IN3FOB"];

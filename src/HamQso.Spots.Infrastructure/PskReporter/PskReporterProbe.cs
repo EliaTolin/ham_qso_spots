@@ -1,5 +1,4 @@
 using HamQso.Spots.Application.Ports;
-using HamQso.Spots.Application.Protection;
 using HamQso.Spots.Domain.Protection;
 using HamQso.Spots.Infrastructure.Protection;
 using Microsoft.Extensions.Options;
@@ -7,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace HamQso.Spots.Infrastructure.PskReporter;
 
 /// <summary>The health of the "pskreporter" signal of the protection (/health "protection_pskreporter").</summary>
-public sealed class PskReporterProbe(PskReporterFeed feed, ProtectedCallsignRegistry registry, IOptions<ProtectionOptions> options) : IProtectionProbe
+public sealed class PskReporterProbe(PskReporterFeed feed, IOptions<ProtectionOptions> options) : IProtectionProbe
 {
     public ProtectionSignal Signal => ProtectionSignal.PskReporter;
 
@@ -16,7 +15,10 @@ public sealed class PskReporterProbe(PskReporterFeed feed, ProtectedCallsignRegi
     /// <summary>The cap is a standing condition: said once an hour, not at every batch.</summary>
     public TimeSpan? ReportEvery => feed.IsConnected && CapProblem() is not null ? TimeSpan.FromHours(1) : null;
 
-    /// <summary>"cap exceeded: N &gt; M" when there are more protected callsigns than the cap, else null.</summary>
-    public string? CapProblem() =>
-        registry.Current.Count > options.Value.PskReporterMaxCallsigns ? $"cap exceeded: {registry.Current.Count} > {options.Value.PskReporterMaxCallsigns}" : null;
+    /// <summary>"cap exceeded: N &gt; M" when the callsigns to listen to, protected or open in the app, are more than the cap, else null.</summary>
+    public string? CapProblem()
+    {
+        var (asked, cap) = (feed.AskedCallsigns(), options.Value.PskReporterMaxCallsigns);
+        return asked > cap ? $"cap exceeded: {asked} > {cap}" : null;
+    }
 }

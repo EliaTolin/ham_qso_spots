@@ -103,7 +103,7 @@ public class SupabaseProtectionTests
         await using var feed = new PskReporterFeed(options, [new ProtectionCollector(registry, new UseAggregator(), new OpenCoverageTests(time))], time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
 
         Assert.Equal(2, feed.WantedCallsigns().Count);
-        Assert.Equal("cap exceeded: 3 > 2", new PskReporterProbe(feed, registry, options).CapProblem());
+        Assert.Equal("cap exceeded: 3 > 2", new PskReporterProbe(feed, options).CapProblem());
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class SupabaseProtectionTests
 
         var use = Assert.Single(agg.Drain(time.GetUtcNow().AddMinutes(1)));
         Assert.Equal(ProtectionSignal.PskReporter, use.Signal);
-        Assert.NotNull(new PskReporterProbe(feed, registry, options).Problem());
+        Assert.NotNull(new PskReporterProbe(feed, options).Problem());
     }
 
     private sealed class ListSource(params string[] calls) : IProtectedCallsignSource

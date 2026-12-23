@@ -27,6 +27,8 @@ public sealed partial class PskReporterFeed(
     private static readonly TimeSpan ResyncEvery = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MinBackoff = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(2);
+    /// <summary>A connection up this long was a good one: the next wait is the shortest again.</summary>
+    private static readonly TimeSpan StableAfter = TimeSpan.FromMinutes(1);
     private const int SubscribeChunk = 100;
 
     private readonly IMqttClient client = new MqttClientFactory().CreateMqttClient();
@@ -52,11 +54,12 @@ public sealed partial class PskReporterFeed(
         {
             while (!cancellationToken.IsCancellationRequested)
             {
+                long? up = null;
                 try
                 {
                     await ConnectAsync(cancellationToken).ConfigureAwait(false);
                     LastError = null;
-                    backoff = MinBackoff;
+                    up = time.GetTimestamp();
                     await StayAsync(cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception e) when (!cancellationToken.IsCancellationRequested)
@@ -66,6 +69,7 @@ public sealed partial class PskReporterFeed(
                 }
                 state.Dropped();
                 subscribed.Clear();
+                if (up is { } since && time.GetElapsedTime(since) >= StableAfter) backoff = MinBackoff;
                 await Task.Delay(backoff, time, cancellationToken).ConfigureAwait(false);
                 backoff = TimeSpan.FromTicks(Math.Min(MaxBackoff.Ticks, backoff.Ticks * 2));
             }
@@ -95,6 +99,13 @@ public sealed partial class PskReporterFeed(
 
     /// <summary>The callsigns subscribed: the listeners' in their order, up to the cap.</summary>
     public IReadOnlyList<string> WantedCallsigns() => Split().Wanted;
+
+    /// <summary>How many callsigns the listeners want, those over the cap included.</summary>
+    public int AskedCallsigns()
+    {
+        var (wanted, over) = Split();
+        return wanted.Count + over.Count;
+    }
 
     private (IReadOnlyList<string> Wanted, HashSet<string> LeftOut) Split()
     {

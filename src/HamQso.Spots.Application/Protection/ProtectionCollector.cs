@@ -11,7 +11,7 @@ namespace HamQso.Spots.Application.Protection;
 /// What stays is gathered by <see cref="UseAggregator"/>, with the users testing that callsign now
 /// (<see cref="OpenCoverageTests"/>, B372). It decides nothing about who is on air.
 /// </summary>
-public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseAggregator aggregator, OpenCoverageTests coverageTests, TimeProvider? time = null) : IProtectionTap
+public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseAggregator aggregator, OpenCoverageTests coverageTests, TimeProvider? time = null) : IProtectionTap, IPskListener
 {
     private readonly TimeProvider clock = time ?? TimeProvider.System;
     private readonly OpenCoverageTests tests = coverageTests;
@@ -57,6 +57,11 @@ public sealed class ProtectionCollector(ProtectedCallsignRegistry registry, UseA
             }
         }
     }
+
+    /// <summary>What to ask PSKReporter for: every protected callsign, in alphabetical order.</summary>
+    IReadOnlyList<string> IPskListener.Callsigns() => [.. registry.Current.Bases.Order(StringComparer.Ordinal)];
+
+    void IPskListener.Offer(PskReport report, DateTimeOffset receivedAt) => OfferPsk(report, receivedAt);
 
     public void OfferPsk(PskReport report, DateTimeOffset now)
     {

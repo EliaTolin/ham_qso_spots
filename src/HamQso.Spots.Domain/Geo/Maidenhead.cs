@@ -1,26 +1,42 @@
 namespace HamQso.Spots.Domain.Geo;
 
-/// <summary>Maidenhead locators (the 6-character ones of the RBN node list, F71).</summary>
+/// <summary>
+/// Maidenhead locators: the 6-character ones of the RBN node list (F71), and the ones of the PSK Reporter
+/// receivers (F346), from 4 to 10 characters.
+/// </summary>
 public static class Maidenhead
 {
-    /// <summary>"io86ha" as "IO86HA" when it is a valid 6-character locator, otherwise null.</summary>
-    public static string? Normalize6(string? locator)
+    private const int Shown = 6;
+
+    /// <summary>The pairs of a locator: first character allowed and how many, so how finely each pair divides.</summary>
+    private static readonly (char First, int Count)[] Pairs = [('A', 18), ('0', 10), ('A', 24), ('0', 10), ('A', 24)];
+
+    /// <summary>"kp20le45" as "KP20LE": a valid locator (4, 6, 8 or 10 characters) in capitals, 6 characters at most; otherwise null.</summary>
+    public static string? Normalize(string? locator) =>
+        Valid(locator) is not { } l ? null : l.Length > Shown ? l[..Shown] : l;
+
+    /// <summary>The centre of the cell of a valid locator, with all its characters (degrees, east and north positive), or null.</summary>
+    public static (double Lat, double Lon)? Centre(string? locator)
     {
-        if (locator is not { Length: 6 }) return null;
-        var l = locator.ToUpperInvariant();
-        return Between(l[0], 'A', 'R') && Between(l[1], 'A', 'R')
-            && Between(l[2], '0', '9') && Between(l[3], '0', '9')
-            && Between(l[4], 'A', 'X') && Between(l[5], 'A', 'X') ? l : null;
+        if (Valid(locator) is not { } l) return null;
+        var (lon, lat) = (-180.0, -90.0);
+        var (width, height) = (360.0, 180.0);
+        for (var i = 0; i < l.Length; i += 2)
+        {
+            var (first, count) = Pairs[i / 2];
+            width /= count;
+            height /= count;
+            lon += (l[i] - first) * width;
+            lat += (l[i + 1] - first) * height;
+        }
+        return (lat + height / 2, lon + width / 2);
     }
 
+    /// <summary>"io86ha" as "IO86HA" when it is a valid 6-character locator, otherwise null.</summary>
+    public static string? Normalize6(string? locator) => locator is { Length: 6 } ? Valid(locator) : null;
+
     /// <summary>The centre of a valid 6-character locator (degrees, east and north positive), or null.</summary>
-    public static (double Lat, double Lon)? Centre6(string? locator)
-    {
-        if (Normalize6(locator) is not { } l) return null;
-        var lon = -180 + (l[0] - 'A') * 20 + (l[2] - '0') * 2 + (l[4] - 'A') * (5.0 / 60) + 2.5 / 60;
-        var lat = -90 + (l[1] - 'A') * 10 + (l[3] - '0') + (l[5] - 'A') * (2.5 / 60) + 1.25 / 60;
-        return (lat, lon);
-    }
+    public static (double Lat, double Lon)? Centre6(string? locator) => locator is { Length: 6 } ? Centre(locator) : null;
 
     /// <summary>
     /// The 6-character locator of a point (degrees, east and north positive), in capitals: 45.4642, 9.19 (Milan) →
@@ -46,5 +62,16 @@ public static class Maidenhead
         });
     }
 
-    private static bool Between(char c, char min, char max) => c >= min && c <= max;
+    /// <summary>The locator in capitals when every pair is in its range, otherwise null.</summary>
+    private static string? Valid(string? locator)
+    {
+        if (locator is not { Length: 4 or 6 or 8 or 10 }) return null;
+        var l = locator.ToUpperInvariant();
+        for (var i = 0; i < l.Length; i++)
+        {
+            var (first, count) = Pairs[i / 2];
+            if (l[i] < first || l[i] >= first + count) return null;
+        }
+        return l;
+    }
 }

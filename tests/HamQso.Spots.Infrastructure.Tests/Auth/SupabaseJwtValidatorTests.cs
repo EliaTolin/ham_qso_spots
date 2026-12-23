@@ -194,7 +194,7 @@ public sealed class SupabaseJwtValidatorTests : IDisposable
         Assert.True(jwks.Requests > 2);
     }
 
-    /// <summary>The broker gives up after 5 s too (auth_opt_http_timeout): the call must still end and count.</summary>
+    /// <summary>Who asked may give up (a closed app, a broker with a shorter limit): the call must still end and count.</summary>
     [Fact]
     public async Task B532_an_access_that_gives_up_leaves_the_call_to_the_others()
     {

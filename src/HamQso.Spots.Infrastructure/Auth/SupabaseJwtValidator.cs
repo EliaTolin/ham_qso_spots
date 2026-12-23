@@ -115,7 +115,7 @@ public sealed class SupabaseJwtValidator : ITokenValidator, IDisposable
             if (!NeedsFetch(project, force)) return project.Keys;
             try
             {
-                // Not cancelled with the caller: the broker gives up after 5 s too, and the call would never count as failed.
+                // Not cancelled with the caller: one that gives up earlier would leave the call uncounted, and the next would repeat it.
                 var json = await http.GetStringAsync(new Uri($"{project.Issuer}/.well-known/jwks.json"), CancellationToken.None).ConfigureAwait(false);
                 project.Keys = new JsonWebKeySet(json).GetSigningKeys();
                 project.KeysUntil = time.GetUtcNow() + KeysLifetime;

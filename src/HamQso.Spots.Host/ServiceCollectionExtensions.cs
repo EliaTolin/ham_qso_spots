@@ -67,7 +67,9 @@ public static class ServiceCollectionExtensions
         // Without the secret key (a local run) the alerts are off: see FeatureSwitches.
         if (!string.IsNullOrWhiteSpace(configuration[$"{SupabaseOptions.Section}:SecretKey"])) services.AddHttpClient<IAlertNotifier, SupabaseAlertNotifier>(c => c.Timeout = SupabaseAlertNotifier.ClientTimeout);
         else services.AddSingleton<IAlertNotifier, NullAlertNotifier>();
-        services.AddHttpClient<ITokenValidator, SupabaseJwtValidator>(c => c.Timeout = SupabaseJwtValidator.ClientTimeout);
+        // B538: one validator for the broker check and every REST call, so they share the keys.
+        services.AddHttpClient<SupabaseJwtValidator>(c => c.Timeout = SupabaseJwtValidator.ClientTimeout);
+        services.AddSingleton<ITokenValidator>(sp => sp.GetRequiredService<SupabaseJwtValidator>());
         services.AddSingleton<ISpotDeduplicator, InMemorySpotDeduplicator>();
         services.AddSingleton<AlertQueue>();
         services.AddSingleton<IngestSpots>();

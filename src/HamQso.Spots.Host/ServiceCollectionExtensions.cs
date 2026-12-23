@@ -67,6 +67,7 @@ public static class ServiceCollectionExtensions
         else services.AddSingleton<IAlertNotifier, NullAlertNotifier>();
         services.AddHttpClient<ITokenValidator, SupabaseJwtValidator>();
         services.AddSingleton<ISpotDeduplicator, InMemorySpotDeduplicator>();
+        services.AddSingleton<AlertQueue>();
         services.AddSingleton<IngestSpots>();
         services.AddSingleton<SourceHealthRegistry>();
 
@@ -161,6 +162,7 @@ public static class ServiceCollectionExtensions
         }
 
         services.AddHostedService<IngestionWorker>();
+        services.AddHostedService<AlertWorker>();
         services.AddHostedService<RetentionWorker>();
         services.AddHealthChecks().AddCheck<SourcesHealthCheck>("sources");
         return services;

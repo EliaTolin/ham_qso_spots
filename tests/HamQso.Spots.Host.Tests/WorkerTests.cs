@@ -21,7 +21,7 @@ public sealed class WorkerTests : IDisposable
     public WorkerTests()
     {
         health = new SourceHealthRegistry(time, NullLogger<SourceHealthRegistry>.Instance);
-        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, new NoPublisher(), new NoAlerts(), time, NullLogger<IngestSpots>.Instance);
+        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, new NoPublisher(), new AlertQueue(new NoAlerts(), time, NullLogger<AlertQueue>.Instance), time, NullLogger<IngestSpots>.Instance);
     }
 
     public void Dispose() => ingest.Dispose();
@@ -114,6 +114,32 @@ public sealed class WorkerTests : IDisposable
         Assert.Equal(TimeSpan.FromHours(1), store.DeleteCalls[1] - store.DeleteCalls[0]);
         // F71: the RBN activity is kept 48 hours (the first round failed before it).
         Assert.Equal(store.DeleteCalls[1] - TimeSpan.FromHours(48), rbn.Calls[0]);
+    }
+
+    [Fact]
+    public async Task B533_the_alerts_go_out_by_themselves_and_a_failed_call_is_tried_again_after_30_s()
+    {
+        var alerts = new FailsOnce();
+        var queue = new AlertQueue(alerts, time, NullLogger<AlertQueue>.Instance);
+        queue.Offer([new AlertSpot(Dx("JA1ABC"), Respot: false)]);
+        using var worker = new AlertWorker(queue, time, NullLogger<AlertWorker>.Instance);
+
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await WaitFor(() => time.Timers == 1);
+        Assert.Equal(1, alerts.Calls);
+        time.Advance(TimeSpan.FromSeconds(30));
+        await WaitFor(() => alerts.Calls == 2);
+        await worker.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    private sealed class FailsOnce : IAlertNotifier
+    {
+        private int calls;
+
+        public int Calls => Volatile.Read(ref calls);
+
+        public Task NotifyAsync(IReadOnlyList<AlertSpot> spots, CancellationToken cancellationToken) =>
+            Interlocked.Increment(ref calls) == 1 ? Task.FromException(new HttpRequestException("500")) : Task.CompletedTask;
     }
 
     private sealed class RbnActivityDeletes : IRbnActivityStore

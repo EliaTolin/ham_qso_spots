@@ -72,7 +72,9 @@ One batch at a time, whatever the source:
 4. **Publish** the saved spots on their topics (`spots/dx/<band>/<mode>`, `spots/<program>`), only after the save: a spot without seq is never published.
 5. **Alert** (`AlertableSpots`): new spots at most 15 minutes old (a telnet backlog after a reconnection never alerts) and not QRT (`Spot.IsQrt`: the source says so or `QRT` is a word in the comment, as in the app, F285) go to Supabase with `respot: false`. With them, in the same call, the **respots** (F101 "Quando ti spottano"): a merged duplicate that brought a spotter the spot did not have (DX: added to the union; xOTA: the newer spot with another spotter) sends one row per new spotter, with `respot: true`, the same `spot_key` as the stored spot, `spotter` = the new one (F183: never for a skimmer `-#`, from any source: a skimmer is not a person), `spot_time` and `comment` of the incoming spot. Same filters: not QRT, at most 15 minutes old. The same spotter again sends nothing.
 
-Steps 3-4 and step 5 run side by side: neither a slow archive nor a silent broker holds the alerts back (bug B21).
+Step 5 only puts the alerts in a queue (`AlertQueue`): neither a slow archive nor a silent broker holds the alerts back (bug B21), and a slow or failing Supabase never holds the spots back (B533, see [Alerts](#alerts)).
+
+A batch the archive did not take waits in memory and is saved again after the next batch that is saved (wait from 10 s to 1 minute, one group per batch, so a refused one does not hold the others), then published. The dedup already knows its spots, so an identical copy would never bring them back. It waits as long as the dedup remembers the spot (20 minutes or 6 hours), at most 5,000 spots; a newer version of the same spot takes its place (B533).
 
 ### Mode
 
@@ -97,6 +99,8 @@ The full contract for clients is in [protocol.md](protocol.md).
 ## Alerts
 
 `SupabaseAlertNotifier` (official C# client `Supabase.Functions`) posts new spots and respots (F101) to the edge function `alert_spots` of `ham_qso_supabase`, with the project secret key. The function (`@supabase/server`, `auth: 'secret:*'`) runs the same pipeline as the old `match_alerts` cron: US states (DX by FCC licence, POTA from the park location, SOTA from the summit), `match_alert_spots` (matching, anti-spam, history), FCM pushes, anonymous statistics. The cron `match-alerts` is disabled since 27/10/2026 and can be turned back on as a fallback ([operations.md](operations.md)).
+
+`AlertWorker` empties `AlertQueue` every second, one call at a time with at most 500 rows. A group that fails, for an error or a timeout, is sent again whole after 30, 60, 120, 240 and 300 s (6 attempts), while the new alerts go first (B533). An alert older than 15 minutes is dropped, and the queue holds at most 5,000. The queue is in memory: a restart loses it. No push goes out twice when a call worked but its answer was lost: Supabase remembers the alerted keys for 6 hours (`processed_spots`), and the 30-minute anti-spam covers the respots. That one has no unique index, so two attempts must not overlap: the first wait is longer than the function can last (about 14 s).
 
 ## Sending spots for the web app
 

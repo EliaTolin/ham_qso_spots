@@ -15,11 +15,13 @@ public sealed class IngestSpotsTests : IDisposable
     private readonly FakeStore store = new();
     private readonly FakePublisher publisher = new();
     private readonly FakeAlerts alerts = new();
+    private readonly AlertQueue queue;
     private readonly IngestSpots ingest;
 
     public IngestSpotsTests()
     {
-        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, alerts, time, NullLogger<IngestSpots>.Instance);
+        queue = new AlertQueue(alerts, time, NullLogger<AlertQueue>.Instance);
+        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, queue, time, NullLogger<IngestSpots>.Instance);
     }
 
     public void Dispose() => ingest.Dispose();
@@ -65,20 +67,28 @@ public sealed class IngestSpotsTests : IDisposable
         ModeSource = Domain.Radio.ModeSource.Reported,
     };
 
-    private Task Receive(params Spot[] spots) => ingest.HandleAsync(new SpotBatch(spots[0].Feeds[0], spots), CancellationToken.None);
+    /// <summary>A batch comes in and the worker empties the alerts queue.</summary>
+    private async Task Receive(params Spot[] spots)
+    {
+        await ingest.HandleAsync(new SpotBatch(spots[0].Feeds[0], spots), CancellationToken.None);
+        await SendAlerts();
+    }
+
+    private Task SendAlerts() => queue.SendDueAsync(CancellationToken.None);
 
     [Fact]
     public async Task F107_accepted_spots_are_offered_to_the_protection_tap_once_and_a_failing_tap_does_not_stop_the_alerts()
     {
         var tap = new RecordingTap();
-        using var withTap = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, alerts, time, NullLogger<IngestSpots>.Instance, tap);
+        using var withTap = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, queue, time, NullLogger<IngestSpots>.Instance, tap);
 
         await withTap.HandleAsync(new SpotBatch("DXFun", [Dx("JA1ABC", 14025.0, "DXFun")]), CancellationToken.None);
         tap.Fails = true;
         await withTap.HandleAsync(new SpotBatch("DXFun", [Dx("JA2ABC", 14030.0, "DXFun")]), CancellationToken.None);
+        await SendAlerts();
 
         Assert.Equal(["JA1ABC", "JA2ABC"], tap.Offered);
-        Assert.Equal(2, alerts.Calls.Sum(c => c.Count));
+        Assert.Equal(2, alerts.Notified.Count);
     }
 
     private sealed class RecordingTap : IProtectionTap
@@ -176,11 +186,10 @@ public sealed class IngestSpotsTests : IDisposable
     public async Task With_the_broker_not_answering_a_new_spot_reaches_the_alerts_within_seconds()
     {
         var hanging = new HangingPublisher();
-        using var withHangingBroker = new IngestSpots(new InMemorySpotDeduplicator(time), store, hanging, alerts, time, NullLogger<IngestSpots>.Instance);
+        using var withHangingBroker = new IngestSpots(new InMemorySpotDeduplicator(time), store, hanging, queue, time, NullLogger<IngestSpots>.Instance);
 
         var handling = withHangingBroker.HandleAsync(new SpotBatch("DXFun", [Dx("JA1ABC", 14025.0, "DXFun")]), CancellationToken.None);
-        var deadline = DateTime.UtcNow.AddSeconds(3);
-        while (alerts.Notified.Count == 0 && DateTime.UtcNow < deadline) await Task.Delay(20, TestContext.Current.CancellationToken);
+        await SendAlerts();
 
         Assert.Single(alerts.Notified);
         hanging.Release();

@@ -27,6 +27,7 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
     private readonly Alerts alerts = new();
     private NpgsqlDataSource dataSource = null!;
     private PostgresSpotStore store = null!;
+    private AlertQueue queue = null!;
     private IngestSpots server = null!;
 
     public async ValueTask InitializeAsync()
@@ -35,7 +36,8 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
         dataSource = NpgsqlDataSource.Create(postgres.GetConnectionString());
         store = new PostgresSpotStore(dataSource, NullSourceHealth.Instance);
         await store.EnsureSchemaAsync(TestContext.Current.CancellationToken);
-        server = new IngestSpots(new InMemorySpotDeduplicator(time), store, broker, alerts, time, NullLogger<IngestSpots>.Instance);
+        queue = new AlertQueue(alerts, time, NullLogger<AlertQueue>.Instance);
+        server = new IngestSpots(new InMemorySpotDeduplicator(time), store, broker, queue, time, NullLogger<IngestSpots>.Instance);
     }
 
     public async ValueTask DisposeAsync()
@@ -45,6 +47,13 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
     }
 
     public void Dispose() => server?.Dispose();
+
+    /// <summary>A batch comes in and the worker empties the alerts queue.</summary>
+    private async Task HandleAsync(SpotBatch batch, CancellationToken cancellationToken)
+    {
+        await server.HandleAsync(batch, cancellationToken);
+        await queue.SendDueAsync(cancellationToken);
+    }
 
     /// <summary>A row of the POTA feed, as PotaFeed reads it.</summary>
     private static Spot PotaRow(string id, double khz, DateTimeOffset at, string comment, string spotter) => new()
@@ -69,7 +78,7 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
         time.SetUtcNow(at);
         broker.Clear();
         alerts.Clear();
-        await server.HandleAsync(new SpotBatch("POTA", feed), TestContext.Current.CancellationToken);
+        await HandleAsync(new SpotBatch("POTA", feed), TestContext.Current.CancellationToken);
     }
 
     private Task<SpotPage> AppOpens(long? sinceSeq = null) =>
@@ -160,10 +169,10 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
         var later = Sota("416665", Ten.AddMinutes(40), 14061.5);
 
         time.SetUtcNow(Ten.AddMinutes(41));
-        await server.HandleAsync(new SpotBatch("SOTA", [later, early]), TestContext.Current.CancellationToken);
+        await HandleAsync(new SpotBatch("SOTA", [later, early]), TestContext.Current.CancellationToken);
         time.SetUtcNow(Ten.AddMinutes(90));
         broker.Clear();
-        await server.HandleAsync(new SpotBatch("SOTA", [later, early]), TestContext.Current.CancellationToken);
+        await HandleAsync(new SpotBatch("SOTA", [later, early]), TestContext.Current.CancellationToken);
 
         Assert.Empty(broker.All);
         var row = Assert.Single((await new GetSpots(store).ExecuteAsync(new SpotFilter(SpotProgram.Sota, [], []), null, null, TestContext.Current.CancellationToken)).Spots);
@@ -191,11 +200,11 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
         var qrt = Kn4ok("2", at2011.AddMinutes(6), qrt: true);
 
         time.SetUtcNow(at2011.AddSeconds(30));
-        await server.HandleAsync(new SpotBatch("SOTA", [normal]), TestContext.Current.CancellationToken);
+        await HandleAsync(new SpotBatch("SOTA", [normal]), TestContext.Current.CancellationToken);
         time.SetUtcNow(at2011.AddMinutes(6).AddSeconds(30));
         broker.Clear();
         alerts.Clear();
-        await server.HandleAsync(new SpotBatch("SOTA", [qrt, normal]), TestContext.Current.CancellationToken);
+        await HandleAsync(new SpotBatch("SOTA", [qrt, normal]), TestContext.Current.CancellationToken);
 
         var update = Assert.Single(broker.Sent("spots/sota"));
         Assert.Equal(("KN4OK_W4C/WM-001_40m", true), (update.SpotKey, update.Qrt));
@@ -208,7 +217,7 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
     public async Task B29_un_QRT_arrivato_per_primo_non_manda_avvisi()
     {
         time.SetUtcNow(new DateTimeOffset(2026, 10, 28, 21, 2, 30, TimeSpan.Zero));
-        await server.HandleAsync(new SpotBatch("SOTA", [new Spot
+        await HandleAsync(new SpotBatch("SOTA", [new Spot
         {
             Program = SpotProgram.Sota,
             SpotKey = "3",
@@ -244,7 +253,7 @@ public sealed class ActivationStoryTests : IAsyncLifetime, IDisposable
         time.SetUtcNow(Ten);
         foreach (var (feed, spotter, at) in new[] { ("DXFun", "EA4RCH-#", 0), ("HamQTH", "DL1HBT", 15), ("DXSummit", "OH8X", 30) })
         {
-            await server.HandleAsync(new SpotBatch(feed, [Dx(feed, spotter, at)]), TestContext.Current.CancellationToken);
+            await HandleAsync(new SpotBatch(feed, [Dx(feed, spotter, at)]), TestContext.Current.CancellationToken);
         }
 
         // One alert for the station; F101: the two other spotters go as respots.

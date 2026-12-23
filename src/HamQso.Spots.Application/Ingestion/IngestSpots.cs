@@ -1,5 +1,6 @@
 using HamQso.Spots.Application.Members;
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Application.Retry;
 using HamQso.Spots.Domain.CallsignDirectory;
 using HamQso.Spots.Domain.Spots;
 using Microsoft.Extensions.Logging;
@@ -11,21 +12,32 @@ namespace HamQso.Spots.Application.Ingestion;
 /// (new spots and respots, <see cref="AlertableSpots"/>).
 /// One batch at a time, whatever source it comes from. The archive gives every
 /// saved spot its seq, so only saved spots are published (as news: the apps
-/// get the starting list from GET /v1/spots). The alerts run side by side and
-/// never wait for the archive or the broker (B21).
+/// get the starting list from GET /v1/spots). The alerts go to <see cref="AlertQueue"/>
+/// and wait for neither the archive nor the broker (B21), nor these for them (B533).
+/// A batch that could not be saved is saved again with the next ones: its spots are
+/// already in the dedup, so nobody would bring them back (B533).
 /// </summary>
 public sealed partial class IngestSpots(
     ISpotDeduplicator deduplicator,
     ISpotStore store,
     ISpotPublisher publisher,
-    IAlertNotifier alerts,
+    AlertQueue alerts,
     TimeProvider time,
     ILogger<IngestSpots> logger,
     IProtectionTap? protection = null,
     ICallsignDirectoryReader? directory = null,
     HamqsoMemberRegistry? members = null) : IDisposable
 {
+    private static readonly RetryLimits UnsavedLimits = new(MaxItems: 5000, RetryFrom: TimeSpan.FromSeconds(10), RetryUpTo: TimeSpan.FromMinutes(1));
+
     private readonly SemaphoreSlim gate = new(1, 1);
+
+    /// <summary>The batches the archive did not take, until the dedup forgets their spots. Used inside the gate.</summary>
+    private readonly RetryQueue<Spot> unsaved = new(
+        UnsavedLimits,
+        time,
+        (spot, now) => now - spot.SpotTime <= DuplicateRule.MemoryOf(spot.Program),
+        (count, reason) => LogNotSaved(logger, count, reason));
 
     /// <summary>Reloads the dedup from the archive, so a restart neither republishes nor re-alerts.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -36,7 +48,7 @@ public sealed partial class IngestSpots(
         {
             archived = await store.LoadSinceAsync(since, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             LogStepFailed(logger, e, "load archive");
             return;
@@ -66,12 +78,13 @@ public sealed partial class IngestSpots(
                 .Select(g => g.Last().Spot)
                 .ToArray();
 
-            var publishing = changed.Length > 0 ? SaveAndPublishAsync(changed, cancellationToken) : Task.CompletedTask;
             var alertable = AlertableSpots.Of(accepted, time.GetUtcNow());
-            if (alertable.Length > 0) Protect(alertable);
-            var alerting = alertable.Length > 0 ? RunAsync("alerts", () => alerts.NotifyAsync(alertable, cancellationToken)) : Task.CompletedTask;
-
-            await Task.WhenAll(publishing, alerting).ConfigureAwait(false);
+            if (alertable.Length > 0)
+            {
+                Protect(alertable);
+                alerts.Offer(alertable);
+            }
+            await SaveAndPublishAsync(changed, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -104,7 +117,7 @@ public sealed partial class IngestSpots(
             var stations = await directory.FindAsync([.. spots.Select(SpotOperators.KeyOf).Distinct()], cancellationToken).ConfigureAwait(false);
             return [.. spots.Select(s => SpotOperators.With(s, stations.GetValueOrDefault(SpotOperators.KeyOf(s))))];
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             LogStepFailed(logger, e, "callsign directory");
             return spots;
@@ -120,36 +133,54 @@ public sealed partial class IngestSpots(
     /// <summary>F172: on the wire only true; false (not a member) is absent, as null.</summary>
     private static Spot ForWire(Spot spot) => spot.Hamqso == false ? spot with { Hamqso = null } : spot;
 
+    /// <summary>The changed spots, then the batches not saved before, until one fails (B533).</summary>
     private async Task SaveAndPublishAsync(Spot[] changed, CancellationToken cancellationToken)
     {
-        changed = await WithOperatorsAsync(changed, cancellationToken).ConfigureAwait(false);
-        changed = WithMembers(changed);
-        IReadOnlyList<Spot> saved;
-        try
+        if (changed.Length > 0)
         {
-            saved = await store.SaveAsync(changed, cancellationToken).ConfigureAwait(false);
+            // The changed spot is the waiting one with the news merged in: the waiting one must not overwrite it later.
+            var keys = changed.Select(s => (s.Program, s.SpotKey)).ToHashSet();
+            unsaved.RemoveFailed(s => keys.Contains((s.Program, s.SpotKey)));
+            if (!await TrySaveAndPublishAsync(new RetryGroup<Spot>(changed), cancellationToken).ConfigureAwait(false)) return;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        while (unsaved.Take() is { } waiting)
         {
-            // Without a seq the news cannot be ordered: not published.
-            LogStepFailed(logger, e, "save");
-            return;
-        }
-        foreach (var topic in saved.Select(ForWire).GroupBy(SpotTopics.Of))
-        {
-            await RunAsync("publish", () => publisher.PublishAsync(topic.Key, [.. topic], cancellationToken)).ConfigureAwait(false);
+            if (!await TrySaveAndPublishAsync(waiting, cancellationToken).ConfigureAwait(false)) return;
         }
     }
 
-    private async Task RunAsync(string step, Func<Task> action)
+    /// <summary>False: the archive did not take the group, which waits for another attempt.</summary>
+    private async Task<bool> TrySaveAndPublishAsync(RetryGroup<Spot> group, CancellationToken cancellationToken)
+    {
+        var spots = WithMembers(await WithOperatorsAsync([.. group.Items], cancellationToken).ConfigureAwait(false));
+        IReadOnlyList<Spot> saved;
+        try
+        {
+            saved = await store.SaveAsync(spots, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Without a seq the news cannot be ordered: not published.
+            LogStepFailed(logger, e, "save");
+            unsaved.Failed(group);
+            return false;
+        }
+        foreach (var topic in saved.Select(ForWire).GroupBy(SpotTopics.Of))
+        {
+            await PublishAsync(topic.Key, [.. topic], cancellationToken).ConfigureAwait(false);
+        }
+        return true;
+    }
+
+    private async Task PublishAsync(string topic, Spot[] spots, CancellationToken cancellationToken)
     {
         try
         {
-            await action().ConfigureAwait(false);
+            await publisher.PublishAsync(topic, spots, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
-            LogStepFailed(logger, e, step);
+            LogStepFailed(logger, e, "publish");
         }
     }
 
@@ -157,4 +188,7 @@ public sealed partial class IngestSpots(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Ingestion step {Step} failed")]
     private static partial void LogStepFailed(ILogger logger, Exception exception, string step);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Archive: {Count} spots never saved: {Reason}")]
+    private static partial void LogNotSaved(ILogger logger, int count, string reason);
 }

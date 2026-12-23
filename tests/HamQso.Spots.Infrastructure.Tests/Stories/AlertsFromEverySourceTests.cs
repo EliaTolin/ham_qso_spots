@@ -26,10 +26,14 @@ public sealed class AlertsFromEverySourceTests : IDisposable
 
     private readonly FakeTimeProvider time = new(Now);
     private readonly Alerts alerts = new();
+    private readonly AlertQueue queue;
     private readonly IngestSpots server;
 
-    public AlertsFromEverySourceTests() =>
-        server = new IngestSpots(new InMemorySpotDeduplicator(time), new Store(), new NoBroker(), alerts, time, NullLogger<IngestSpots>.Instance);
+    public AlertsFromEverySourceTests()
+    {
+        queue = new AlertQueue(alerts, time, NullLogger<AlertQueue>.Instance);
+        server = new IngestSpots(new InMemorySpotDeduplicator(time), new Store(), new NoBroker(), queue, time, NullLogger<IngestSpots>.Instance);
+    }
 
     public void Dispose() => server.Dispose();
 
@@ -67,6 +71,7 @@ public sealed class AlertsFromEverySourceTests : IDisposable
     public async Task A_new_spot_of_every_source_is_alerted_once_with_the_body_Supabase_reads(string source)
     {
         await server.HandleAsync(new SpotBatch(source, [FirstSpotOf(source)]), TestContext.Current.CancellationToken);
+        await queue.SendDueAsync(TestContext.Current.CancellationToken);
 
         var alert = Assert.Single(alerts.Sent);
         Assert.False(alert.Respot);

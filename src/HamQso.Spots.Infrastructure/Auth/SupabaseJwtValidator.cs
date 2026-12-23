@@ -1,5 +1,6 @@
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Infrastructure.Alerts;
+using HamQso.Spots.Infrastructure.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -20,15 +21,19 @@ public sealed class SupabaseJwtValidator : ITokenValidator, IDisposable
     /// <summary>
     /// A forged token with an unknown key must not make every connection hit
     /// Supabase: at most one forced refresh, or one retry after a failure, per minute
-    /// and per project.
+    /// and per project. The minute starts when the call ends (B532): who waited for it does not call again.
     /// </summary>
     public static readonly TimeSpan MinRefresh = TimeSpan.FromMinutes(1);
+
+    /// <summary>B532: with Supabase silent, who connects waits this long at most, then the keys we have are used.</summary>
+    public static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
 
     private readonly JsonWebTokenHandler handler = new();
     private readonly HttpClient http;
     private readonly TimeProvider time;
+    private readonly SupabaseTimeouts timeouts;
 
     /// <summary>
     /// By issuer. A token of any other issuer is refused before any request:
@@ -36,10 +41,11 @@ public sealed class SupabaseJwtValidator : ITokenValidator, IDisposable
     /// </summary>
     private readonly Dictionary<string, ProjectKeys> projects;
 
-    public SupabaseJwtValidator(IOptions<SupabaseOptions> options, HttpClient http, TimeProvider time)
+    public SupabaseJwtValidator(IOptions<SupabaseOptions> options, HttpClient http, TimeProvider time, SupabaseTimeouts timeouts)
     {
         this.http = http;
         this.time = time;
+        this.timeouts = timeouts;
         projects = new[] { new ProjectKeys(new Uri(options.Value.Url, "auth/v1"), false) }
             .Concat(options.Value.ReaderUrls.Select(url => new ProjectKeys(new Uri(url, "auth/v1"), true)))
             .DistinctBy(p => p.Issuer)
@@ -107,18 +113,22 @@ public sealed class SupabaseJwtValidator : ITokenValidator, IDisposable
         try
         {
             if (!NeedsFetch(project, force)) return project.Keys;
-            var now = time.GetUtcNow();
-            if (force) project.LastForced = now;
             try
             {
-                var json = await http.GetStringAsync(new Uri($"{project.Issuer}/.well-known/jwks.json"), cancellationToken).ConfigureAwait(false);
+                // Not cancelled with the caller: the broker gives up after 5 s too, and the call would never count as failed.
+                var json = await http.GetStringAsync(new Uri($"{project.Issuer}/.well-known/jwks.json"), CancellationToken.None).ConfigureAwait(false);
                 project.Keys = new JsonWebKeySet(json).GetSigningKeys();
-                project.KeysUntil = now + KeysLifetime;
+                project.KeysUntil = time.GetUtcNow() + KeysLifetime;
             }
-            catch (Exception e) when (e is HttpRequestException or ArgumentException || (e is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            catch (Exception e) when (e is HttpRequestException or ArgumentException or TaskCanceledException)
             {
                 // Supabase not answering: keep the keys we have and try again in a minute.
-                project.KeysUntil = now + MinRefresh;
+                if (e is TaskCanceledException) timeouts.Add("keys", http.Timeout);
+                project.KeysUntil = time.GetUtcNow() + MinRefresh;
+            }
+            finally
+            {
+                if (force) project.LastForced = time.GetUtcNow();
             }
             return project.Keys;
         }

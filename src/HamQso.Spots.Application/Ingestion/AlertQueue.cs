@@ -9,7 +9,8 @@ namespace HamQso.Spots.Application.Ingestion;
 /// B533: the alerts waiting for Supabase. <see cref="IngestSpots"/> leaves them here and goes on; the worker sends
 /// them with <see cref="SendDueAsync"/>, one call at a time. A group that fails (an error or a timeout) is tried again
 /// while the others go on. Sending a group twice is safe: Supabase remembers the spots it alerted. The first wait is
-/// longer than the function can last (about 45 s with every step at its limit), so an attempt never overlaps the one before.
+/// there so that an attempt does not overlap the one before: a call given up after 10 s (B532) is sent again 70 s after
+/// its start, and the function lasts longer than that only in very rare cases (1 call in 103,000, December 2026).
 /// </summary>
 [SuppressMessage("Naming", "CA1711", Justification = "It is the queue of the alerts.")]
 public sealed partial class AlertQueue

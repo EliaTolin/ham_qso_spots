@@ -5,6 +5,8 @@ using HamQso.Spots.Application.Health;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.Spots;
 using HamQso.Spots.Infrastructure.Alerts;
+using HamQso.Spots.Infrastructure.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.Spots.EndToEnd.Tests;
@@ -52,7 +54,7 @@ public sealed class AlertSpotsTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var alertId = await user.AddAlertAsync("E2E", AlertCall, ct);
         using var http = new HttpClient();
-        var notifier = new SupabaseAlertNotifier(Options.Create(new SupabaseOptions { Url = E2eSettings.Supabase, SecretKey = E2eSettings.SecretKey }), http, NullSourceHealth.Instance);
+        var notifier = new SupabaseAlertNotifier(Options.Create(new SupabaseOptions { Url = E2eSettings.Supabase, SecretKey = E2eSettings.SecretKey }), http, NullSourceHealth.Instance, new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance));
 
         await notifier.NotifyAsync([New(Dx(AlertCall, "hit")), New(Dx(OtherCall, "miss"))], ct);
 
@@ -70,7 +72,7 @@ public sealed class AlertSpotsTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         await user.AddAlertAsync("E2E", AlertCall, ct);
         using var http = new HttpClient();
-        var notifier = new SupabaseAlertNotifier(Options.Create(new SupabaseOptions { Url = E2eSettings.Supabase, SecretKey = E2eSettings.SecretKey }), http, NullSourceHealth.Instance);
+        var notifier = new SupabaseAlertNotifier(Options.Create(new SupabaseOptions { Url = E2eSettings.Supabase, SecretKey = E2eSettings.SecretKey }), http, NullSourceHealth.Instance, new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance));
 
         await notifier.NotifyAsync([New(Dx(AlertCall, "twice"))], ct);
         await notifier.NotifyAsync([New(Dx(AlertCall, "twice"))], ct);

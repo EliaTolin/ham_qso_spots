@@ -62,10 +62,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<SpotSearchLimiter>();
         services.AddSingleton<ISourceHealth>(sp => sp.GetRequiredService<SourceHealthRegistry>());
         services.AddSingleton<ISpotPublisher, MqttSpotPublisher>();
+        // B532: without a time limit a silent Supabase holds the caller for 100 s, the default of .NET.
+        services.AddSingleton<SupabaseTimeouts>();
         // Without the secret key (a local run) the alerts are off: see FeatureSwitches.
-        if (!string.IsNullOrWhiteSpace(configuration[$"{SupabaseOptions.Section}:SecretKey"])) services.AddHttpClient<IAlertNotifier, SupabaseAlertNotifier>();
+        if (!string.IsNullOrWhiteSpace(configuration[$"{SupabaseOptions.Section}:SecretKey"])) services.AddHttpClient<IAlertNotifier, SupabaseAlertNotifier>(c => c.Timeout = SupabaseAlertNotifier.ClientTimeout);
         else services.AddSingleton<IAlertNotifier, NullAlertNotifier>();
-        services.AddHttpClient<ITokenValidator, SupabaseJwtValidator>();
+        services.AddHttpClient<ITokenValidator, SupabaseJwtValidator>(c => c.Timeout = SupabaseJwtValidator.ClientTimeout);
         services.AddSingleton<ISpotDeduplicator, InMemorySpotDeduplicator>();
         services.AddSingleton<AlertQueue>();
         services.AddSingleton<IngestSpots>();

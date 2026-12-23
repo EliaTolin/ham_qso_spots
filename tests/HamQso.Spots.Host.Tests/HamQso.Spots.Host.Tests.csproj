@@ -12,6 +12,9 @@
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../HamQso.Spots.Infrastructure.Tests/Auth/SignedTokens.cs" Link="SignedTokens.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/HamQso.Spots.Host/HamQso.Spots.Host.csproj" />
   </ItemGroup>
 </Project>

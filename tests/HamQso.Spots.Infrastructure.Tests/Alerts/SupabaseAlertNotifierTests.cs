@@ -4,6 +4,8 @@ using HamQso.Spots.Application.Health;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.Spots;
 using HamQso.Spots.Infrastructure.Alerts;
+using HamQso.Spots.Infrastructure.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.Spots.Infrastructure.Tests.Alerts;
@@ -30,7 +32,7 @@ public class SupabaseAlertNotifierTests
         var handler = new RecordingHandler();
         using var http = new HttpClient(handler);
         var notifier = new SupabaseAlertNotifier(
-            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance);
+            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance, new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance));
 
         await notifier.NotifyAsync([new AlertSpot(Dx("CW 12 dB 25 WPM CQ"), Respot: false)], TestContext.Current.CancellationToken);
 
@@ -52,7 +54,7 @@ public class SupabaseAlertNotifierTests
         var handler = new RecordingHandler();
         using var http = new HttpClient(handler);
         var notifier = new SupabaseAlertNotifier(
-            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance);
+            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance, new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance));
         var spot = Dx("CW 12 dB 25 WPM CQ");
 
         await notifier.NotifyAsync([new AlertSpot(spot, Respot: false), new AlertSpot(spot with { Spotters = ["IK2ABC"] }, Respot: true)], TestContext.Current.CancellationToken);

@@ -1,25 +1,21 @@
 using System.Net;
 using System.Security.Cryptography;
-using System.Text.Json;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Infrastructure.Alerts;
 using HamQso.Spots.Infrastructure.Auth;
+using HamQso.Spots.Infrastructure.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Tokens;
+using static HamQso.Spots.Infrastructure.Tests.Auth.SignedTokens;
 
 namespace HamQso.Spots.Infrastructure.Tests.Auth;
 
 /// <summary>Tokens signed in the test with an ES256 key, published by a fake JWKS endpoint.</summary>
 public sealed class SupabaseJwtValidatorTests : IDisposable
 {
-    private const string Issuer = "https://example.supabase.co/auth/v1";
-
     /// <summary>A reader project (HamQRG): its users may read the spots too.</summary>
     private const string ReaderIssuer = "https://reader.supabase.co/auth/v1";
-
-    private static readonly DateTimeOffset Now = new(2026, 10, 27, 12, 0, 0, TimeSpan.Zero);
 
     private readonly ECDsa projectKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     private readonly ECDsa otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -32,7 +28,7 @@ public sealed class SupabaseJwtValidatorTests : IDisposable
     public SupabaseJwtValidatorTests()
     {
         jwks = new JwksHandler(Jwks(projectKey, "key-1"), Jwks(readerKey, "reader-1"));
-        http = new HttpClient(jwks);
+        http = new HttpClient(jwks) { Timeout = TimeSpan.FromSeconds(1) };
         validator = new SupabaseJwtValidator(
             Options.Create(new SupabaseOptions
             {
@@ -40,7 +36,8 @@ public sealed class SupabaseJwtValidatorTests : IDisposable
                 ReaderUrls = [new Uri("https://reader.supabase.co")],
             }),
             http,
-            time);
+            time,
+            new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance));
     }
 
     public void Dispose()
@@ -169,28 +166,71 @@ public sealed class SupabaseJwtValidatorTests : IDisposable
         Assert.False(await Check(Token(projectKey, "key-1")));
     }
 
-    private static string Token(ECDsa key, string kid, DateTimeOffset? expires = null, string issuer = Issuer, string audience = "authenticated", bool anonymous = false) =>
-        new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = issuer,
-            Audience = audience,
-            IssuedAt = Now.AddMinutes(-1).UtcDateTime,
-            NotBefore = Now.AddMinutes(-1).UtcDateTime,
-            Expires = (expires ?? Now.AddHours(1)).UtcDateTime,
-            Claims = new Dictionary<string, object> { ["sub"] = "8f2c-user-id", ["role"] = "authenticated", ["is_anonymous"] = anonymous },
-            SigningCredentials = new SigningCredentials(new ECDsaSecurityKey(key) { KeyId = kid }, SecurityAlgorithms.EcdsaSha256),
-        });
-
-    private static string Jwks(ECDsa key, string kid)
+    [Fact]
+    public async Task B532_with_expired_keys_and_Supabase_silent_ten_accesses_together_wait_for_one_call_only()
     {
-        var p = key.ExportParameters(false);
-        return JsonSerializer.Serialize(new
-        {
-            keys = new[]
-            {
-                new { kty = "EC", crv = "P-256", alg = "ES256", use = "sig", kid, x = Base64UrlEncoder.Encode(p.Q.X), y = Base64UrlEncoder.Encode(p.Q.Y) },
-            },
-        });
+        Assert.True(await Check(Token(projectKey, "key-1")));
+        time.Advance(SupabaseJwtValidator.KeysLifetime);
+        GoSilent();
+
+        var accesses = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Check(Token(projectKey, "key-1"))));
+
+        Assert.All(accesses, Assert.True);
+        Assert.Equal(2, jwks.Requests);
+    }
+
+    [Fact]
+    public async Task B532_with_Supabase_silent_unknown_keys_are_refused_and_ask_again_only_a_minute_after_the_call()
+    {
+        Assert.True(await Check(Token(projectKey, "key-1")));
+        GoSilent();
+
+        for (var i = 0; i < 10; i++) Assert.False(await Check(Token(otherKey, $"forged-{i}")));
+
+        Assert.Equal(2, jwks.Requests);
+        jwks.Silent = false;
+        time.Advance(SupabaseJwtValidator.MinRefresh);
+        Assert.False(await Check(Token(otherKey, "forged-late")));
+        Assert.True(jwks.Requests > 2);
+    }
+
+    /// <summary>The broker gives up after 5 s too (auth_opt_http_timeout): the call must still end and count.</summary>
+    [Fact]
+    public async Task B532_an_access_that_gives_up_leaves_the_call_to_the_others()
+    {
+        Assert.True(await Check(Token(projectKey, "key-1")));
+        time.Advance(SupabaseJwtValidator.KeysLifetime);
+        GoSilent();
+        using var broker = new CancellationTokenSource();
+
+        var first = validator.ValidateAsync(Token(projectKey, "key-1"), broker.Token);
+        var second = Check(Token(projectKey, "key-1"));
+        await broker.CancelAsync();
+
+        Assert.True(await second);
+        Assert.Equal(2, jwks.Requests);
+        Assert.NotNull(await first);
+    }
+
+    [Fact]
+    public async Task B532_a_new_key_is_taken_as_soon_as_Supabase_answers_again()
+    {
+        Assert.True(await Check(Token(projectKey, "key-1")));
+        time.Advance(SupabaseJwtValidator.KeysLifetime);
+        GoSilent();
+        Assert.True(await Check(Token(projectKey, "key-1")));
+        jwks.Silent = false;
+        jwks.Body = Jwks(otherKey, "key-2");
+
+        Assert.True(await Check(Token(otherKey, "key-2")));
+        Assert.False(await Check(Token(readerKey, "key-3")));
+    }
+
+    /// <summary>Supabase takes the calls and never answers; each wait moves the clock by 100 s, as long as it lasted before B532.</summary>
+    private void GoSilent()
+    {
+        jwks.Silent = true;
+        jwks.GaveUp = () => time.Advance(TimeSpan.FromSeconds(100));
     }
 
     private sealed class JwksHandler(string body, string readerBody) : HttpMessageHandler
@@ -203,14 +243,31 @@ public sealed class SupabaseJwtValidatorTests : IDisposable
 
         public bool Fail { get; set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>Takes the call and never answers.</summary>
+        public bool Silent { get; set; }
+
+        /// <summary>Called when the caller stops waiting for a silent answer.</summary>
+        public Action GaveUp { get; set; } = () => { };
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.ToString();
             Assert.Contains(url, new[] { $"{Issuer}/.well-known/jwks.json", $"{ReaderIssuer}/.well-known/jwks.json" });
             Requests++;
-            return Task.FromResult(Fail
+            if (Silent)
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                finally
+                {
+                    GaveUp();
+                }
+            }
+            return Fail
                 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(url.StartsWith(Issuer, StringComparison.Ordinal) ? Body : ReaderBody) });
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(url.StartsWith(Issuer, StringComparison.Ordinal) ? Body : ReaderBody) };
         }
     }
 }

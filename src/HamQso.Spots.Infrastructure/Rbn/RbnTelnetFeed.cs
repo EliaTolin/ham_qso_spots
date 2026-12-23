@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Infrastructure.Feeds;
 using HamQso.Spots.Infrastructure.Sources.Telnet;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -30,10 +31,9 @@ public sealed partial class RbnTelnetFeed(IOptions<RbnOptions> options, TimeProv
     public const string HealthName = "rbn";
 
     /// <summary>Reconnecting for longer than this is down.</summary>
-    public static readonly TimeSpan DownAfter = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan DownAfter = FeedStateTracker.DownAfter;
 
-    private RbnFeedStatus status = new(RbnFeedState.Down, null);
-    private TaskCompletionSource changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly FeedStateTracker state = new(time);
 
     private static readonly Encoding Latin1 = Encoding.Latin1;
 
@@ -53,36 +53,9 @@ public sealed partial class RbnTelnetFeed(IOptions<RbnOptions> options, TimeProv
         }
     }
 
-    public RbnFeedStatus Status
-    {
-        get
-        {
-            RbnFeedStatus s;
-            lock (gate) s = status;
-            return s.State == RbnFeedState.Reconnecting && s.Since is { } since && time.GetUtcNow() - since > DownAfter
-                ? new RbnFeedStatus(RbnFeedState.Down, since + DownAfter)
-                : s;
-        }
-    }
+    public RbnFeedStatus Status => state.Status;
 
-    public Task WaitForChangeAsync(CancellationToken cancellationToken)
-    {
-        lock (gate) return changed.Task.WaitAsync(cancellationToken);
-    }
-
-    /// <summary>Moves to <paramref name="state"/> (nothing if already there) and wakes who waits for a change.</summary>
-    private void SetState(RbnFeedState state)
-    {
-        TaskCompletionSource wake;
-        lock (gate)
-        {
-            if (status.State == state) return;
-            status = new RbnFeedStatus(state, time.GetUtcNow());
-            wake = changed;
-            changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        }
-        wake.TrySetResult();
-    }
+    public Task WaitForChangeAsync(CancellationToken cancellationToken) => state.WaitForChangeAsync(cancellationToken);
 
     public async IAsyncEnumerable<RbnLine> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -132,7 +105,7 @@ public sealed partial class RbnTelnetFeed(IOptions<RbnOptions> options, TimeProv
             ending = loop;
         }
         if (ending is not null) await ending.ConfigureAwait(false);
-        SetState(RbnFeedState.Down);
+        state.Set(RbnFeedState.Down);
     }
 
     private void StopIfNobody()
@@ -145,7 +118,7 @@ public sealed partial class RbnTelnetFeed(IOptions<RbnOptions> options, TimeProv
             stopping?.Dispose();
             stopping = null;
         }
-        SetState(RbnFeedState.Down);
+        state.Set(RbnFeedState.Down);
     }
 
     private void Broadcast(RbnLine line)
@@ -176,7 +149,7 @@ public sealed partial class RbnTelnetFeed(IOptions<RbnOptions> options, TimeProv
                 if (stop.IsCancellationRequested) break;
                 LogDropped(logger, options.Value.Host, reason);
                 health.Failed(HealthName, reason);
-                if (Status.State == RbnFeedState.Up) SetState(RbnFeedState.Reconnecting);
+                state.Dropped();
                 var seconds = Math.Min(options.Value.MaxBackoff.TotalSeconds, Math.Pow(2, Math.Min(attempt++, 7)));
                 await Task.Delay(TimeSpan.FromSeconds(seconds), time, stop).ConfigureAwait(false);
             }
@@ -232,9 +205,9 @@ public sealed partial class RbnTelnetFeed(IOptions<RbnOptions> options, TimeProv
             {
                 if (RbnLineParser.Parse(text, lastData) is not { } spot) continue;
                 onSpot();
-                if (status.State != RbnFeedState.Up)
+                if (Status.State != RbnFeedState.Up)
                 {
-                    SetState(RbnFeedState.Up);
+                    state.Set(RbnFeedState.Up);
                     health.Succeeded(HealthName);
                 }
                 Broadcast(spot);

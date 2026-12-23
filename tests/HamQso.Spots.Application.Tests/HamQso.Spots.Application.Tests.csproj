@@ -4,6 +4,9 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="HamQso.Spots.Application.Streams" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/HamQso.Spots.Application/HamQso.Spots.Application.csproj" />
   </ItemGroup>
 </Project>

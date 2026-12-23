@@ -48,6 +48,15 @@ public sealed class TestHost : WebApplicationFactory<Program>
 
     public FakeRbnFeed Rbn { get; } = new();
 
+    /// <summary>F346: the PSK Reporter feed (its state; the reports go in with <see cref="Application.PskReporter.PskHearings"/>).</summary>
+    public FakePskFeed Psk { get; } = new();
+
+    /// <summary>F346: "now" for the hearings of PSK Reporter.</summary>
+    public Microsoft.Extensions.Time.Testing.FakeTimeProvider PskClock { get; } = new(new DateTimeOffset(2026, 12, 22, 17, 0, 0, TimeSpan.Zero));
+
+    /// <summary>The protected callsigns (F107), read with RefreshAsync.</summary>
+    public FakeProtectedCallsigns Protected { get; } = new();
+
     /// <summary>The skimmers' activity per minute (rbn_skimmer_activity).</summary>
     public FakeRbnActivity RbnActivity { get; } = new();
 
@@ -94,6 +103,10 @@ public sealed class TestHost : WebApplicationFactory<Program>
             s.AddSingleton<IClusterSender>(Cluster);
             s.AddSingleton<IStationSourceStore>(Stations);
             s.AddSingleton<IRbnFeed>(Rbn);
+            s.AddSingleton<IPskFeed>(Psk);
+            s.AddSingleton(new Application.PskReporter.PskHearings(PskClock));
+            s.AddSingleton<IProtectedCallsignSource>(Protected);
+            s.AddSingleton<Application.Protection.ProtectedCallsignRegistry>();
             s.AddSingleton<IRbnActivityStore>(RbnActivity);
             s.AddSingleton(RbnNodes);
             s.AddSingleton(new Application.Protection.OpenCoverageTests(CoverageClock));
@@ -128,8 +141,11 @@ public sealed class TestHost : WebApplicationFactory<Program>
     {
         public Dictionary<string, string?> Callsigns { get; } = new() { [UserId] = "IU4VRB" };
 
+        /// <summary>Thrown instead of answering.</summary>
+        public Exception? Failure { get; set; }
+
         public Task<string?> CallsignAsync(string userId, CancellationToken cancellationToken) =>
-            Task.FromResult(Callsigns.GetValueOrDefault(userId));
+            Failure is null ? Task.FromResult(Callsigns.GetValueOrDefault(userId)) : Task.FromException<string?>(Failure);
     }
 
     public sealed class FakeCluster : IClusterSender
@@ -217,13 +233,10 @@ public sealed class TestHost : WebApplicationFactory<Program>
         }
     }
 
-    /// <summary>The RBN without telnet: Push sends a line to everyone reading, <see cref="SetStatus"/> changes its state.</summary>
-    public sealed class FakeRbnFeed : IRbnFeed
+    /// <summary>A feed's state, changed by the test.</summary>
+    public class FakeFeedState : IFeedState
     {
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<System.Threading.Channels.Channel<RbnLine>, bool> readers = new();
         private TaskCompletionSource changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public int Readers => readers.Count;
 
         public RbnFeedStatus Status { get; private set; } = new(RbnFeedState.Up, new DateTimeOffset(2026, 11, 6, 3, 12, 44, TimeSpan.Zero));
 
@@ -234,6 +247,31 @@ public sealed class TestHost : WebApplicationFactory<Program>
         }
 
         public Task WaitForChangeAsync(CancellationToken cancellationToken) => changed.Task.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>PSK Reporter without MQTT: one state for every callsign.</summary>
+    public sealed class FakePskFeed : FakeFeedState, IPskFeed
+    {
+        public int Resyncs { get; private set; }
+
+        public IFeedState StateOf(string callsign) => this;
+
+        public void Resync() => Resyncs++;
+    }
+
+    public sealed class FakeProtectedCallsigns : IProtectedCallsignSource
+    {
+        public List<string> Callsigns { get; } = [];
+
+        public Task<IReadOnlyList<string>> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([.. Callsigns]);
+    }
+
+    /// <summary>The RBN without telnet: Push sends a line to everyone reading, <see cref="FakeFeedState.SetStatus"/> changes its state.</summary>
+    public sealed class FakeRbnFeed : FakeFeedState, IRbnFeed
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<System.Threading.Channels.Channel<RbnLine>, bool> readers = new();
+
+        public int Readers => readers.Count;
 
         /// <summary>Sends the RBN line <paramref name="raw"/>, received at <paramref name="at"/> (now by default).</summary>
         public void Push(string raw, DateTimeOffset? at = null) =>

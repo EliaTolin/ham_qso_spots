@@ -24,42 +24,8 @@ public sealed class RbnApiTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>An open stream and its lines as they come.</summary>
-    private sealed class Stream(HttpResponseMessage response, StreamReader reader) : IDisposable
-    {
-        public HttpResponseMessage Response { get; } = response;
-
-        public async Task<string> NextAsync()
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            return await reader.ReadLineAsync(timeout.Token) ?? "<end>";
-        }
-
-        /// <summary>The next "data:" or "event:" line, skipping comments and blank lines.</summary>
-        public async Task<string> NextEventAsync()
-        {
-            while (true)
-            {
-                var line = await NextAsync();
-                if (line.Length > 0 && !line.StartsWith(':')) return line;
-            }
-        }
-
-        public void Dispose()
-        {
-            reader.Dispose();
-            Response.Dispose();
-        }
-    }
-
-    private async Task<Stream> Open(string path, string? token = TestHost.ValidToken, string? origin = null)
-    {
-        var http = host.Client(token: token);
-        if (origin is not null) http.DefaultRequestHeaders.Add("Origin", origin);
-        var response = await http.GetAsync(new Uri(path, UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, Ct);
-        return new Stream(response, new StreamReader(await response.Content.ReadAsStreamAsync(Ct)));
-    }
+    private Task<SseClient> Open(string path, string? token = TestHost.ValidToken, string? origin = null) =>
+        SseClient.OpenAsync(host, path, token, origin);
 
     private async Task WaitForReaders(int count)
     {
@@ -258,7 +224,7 @@ public sealed class RbnApiTests : IDisposable
     [Fact]
     public async Task Anonymous_users_of_one_address_have_four_v2_streams_then_429_with_Retry_After()
     {
-        var open = new List<Stream>();
+        var open = new List<SseClient>();
         for (var i = 0; i < 4; i++) open.Add(await Open("/v1/rbn/IU2DEMO?v=2", $"{TestHost.UserTokenPrefix}anon{i}"));
         Assert.All(open, s => Assert.Equal(HttpStatusCode.OK, s.Response.StatusCode));
 

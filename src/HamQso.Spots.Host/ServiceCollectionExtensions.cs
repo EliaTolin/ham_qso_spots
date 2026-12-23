@@ -8,6 +8,7 @@ using HamQso.Spots.Application.Proxy;
 using HamQso.Spots.Application.Members;
 using HamQso.Spots.Application.Protection;
 using HamQso.Spots.Domain.Protection;
+using HamQso.Spots.Application.PskReporter;
 using HamQso.Spots.Application.Rbn;
 using HamQso.Spots.Application.Reading;
 using HamQso.Spots.Application.Sending;
@@ -25,6 +26,7 @@ using HamQso.Spots.Infrastructure.Profiles;
 using HamQso.Spots.Infrastructure.Members;
 using HamQso.Spots.Infrastructure.Protection;
 using HamQso.Spots.Infrastructure.Proxy;
+using HamQso.Spots.Infrastructure.PskReporter;
 using HamQso.Spots.Infrastructure.Rbn;
 using HamQso.Spots.Infrastructure.Sending;
 using HamQso.Spots.Infrastructure.Sources;
@@ -146,6 +148,7 @@ public static class ServiceCollectionExtensions
         }
 
         AddCallsignProtection(services, configuration);
+        AddPskReporter(services, configuration);
         AddCallsignDirectory(services, configuration);
         AddStationSources(services, configuration);
 
@@ -242,10 +245,35 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProtectionProbe, SpotProbe>();
         if (options.PskReporterEnabled)
         {
-            services.AddSingleton<PskReporterFeed>();
-            services.AddSingleton(sp => sp.GetRequiredService<PskReporterFeed>().Probe);
+            services.AddSingleton<IPskListener>(sp => sp.GetRequiredService<ProtectionCollector>());
+            services.AddSingleton<IProtectionProbe, PskReporterProbe>();
         }
         services.AddSingleton<ProtectionDispatcher>();
         services.AddHostedService<ProtectionWorker>();
+    }
+
+    /// <summary>
+    /// F346: who hears a station now (GET /v1/psk), with its own switch, PskReporter:Enabled, and no secret. The one
+    /// connection to PSKReporter runs when somebody listens: these streams, the protection, or both. After
+    /// <see cref="AddCallsignProtection"/>: the listener registered first has the first places under the cap.
+    /// </summary>
+    private static void AddPskReporter(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<PskReporterOptions>().BindConfiguration(PskReporterOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton<PskHearings>();
+        services.AddSingleton<WatchPsk>();
+        services.AddTransient<ProtectedCallsignAccess>();
+        if (configuration.GetValue($"{PskReporterOptions.Section}:{nameof(PskReporterOptions.Enabled)}", false))
+        {
+            services.AddSingleton<IPskListener>(sp => sp.GetRequiredService<PskHearings>());
+            services.AddSingleton<IPskFeed>(sp => sp.GetRequiredService<PskReporterFeed>());
+        }
+        else
+        {
+            services.AddSingleton<IPskFeed, NoPskFeed>();
+        }
+        if (services.All(s => s.ServiceType != typeof(IPskListener))) return;
+        services.AddSingleton<PskReporterFeed>();
+        services.AddHostedService<PskReporterWorker>();
     }
 }

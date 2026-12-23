@@ -1,0 +1,11 @@
+: connected
+
+event: snapshot
+data: {"server_time":"2026-12-22T17:42:10.000Z","stations":[{"call":"EA8DEMO/P","locator":"IL18","lat":28.5,"lon":-17,"dxcc":29,"continent":"AF","band":"20m","frequency_khz":14075.12,"mode":"FT8","snr_db":-14,"heard_at":"2026-12-22T17:38:30Z","received_at":"2026-12-22T17:40:02.120Z"},{"call":"PY2DEMO","locator":null,"lat":null,"lon":null,"dxcc":108,"continent":"SA","band":"20m","frequency_khz":14075.12,"mode":"FT8","snr_db":null,"heard_at":"2026-12-22T17:41:15Z","received_at":"2026-12-22T17:41:48.007Z"}]}
+
+event: heard
+data: {"call":"OH2DEMO","locator":"KP20LE","lat":60.19,"lon":24.96,"dxcc":224,"continent":"EU","band":"20m","frequency_khz":14075.12,"mode":"FT8","snr_db":-3,"heard_at":"2026-12-22T17:41:45Z","received_at":"2026-12-22T17:42:12.418Z"}
+
+event: status
+data: {"feed":"reconnecting"}
+

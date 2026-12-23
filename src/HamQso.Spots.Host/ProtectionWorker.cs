@@ -9,8 +9,8 @@ namespace HamQso.Spots.Host;
 
 /// <summary>
 /// F107, callsign protection: keeps the list of protected callsigns fresh, listens to the RBN feed (the same
-/// connection of everyone else) and to PSKReporter (when its flag is on), and takes what was heard to the
-/// backend in the limits of <see cref="ProtectionLimits"/>. The cluster spots arrive from
+/// connection of everyone else), and takes what was heard to the backend in the limits of
+/// <see cref="ProtectionLimits"/>. PSKReporter arrives from <see cref="PskReporterWorker"/> (when its flag is on). The cluster spots arrive from
 /// <see cref="HamQso.Spots.Application.Ingestion.IngestSpots"/> by <see cref="IProtectionTap"/>.
 /// It does not decide who is on air and sends no notification.
 /// </summary>
@@ -23,8 +23,7 @@ public sealed partial class ProtectionWorker(
     IOptions<ProtectionOptions> options,
     SourceHealthRegistry health,
     TimeProvider time,
-    ILogger<ProtectionWorker> logger,
-    PskReporterFeed? psk = null) : BackgroundService
+    ILogger<ProtectionWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan RestartDelay = TimeSpan.FromSeconds(10);
 
@@ -38,8 +37,7 @@ public sealed partial class ProtectionWorker(
             await Task.WhenAll(
                 RefreshLoopAsync(stoppingToken),
                 ReadRbnAsync(stoppingToken),
-                DispatchLoopAsync(stoppingToken),
-                psk?.RunAsync(stoppingToken) ?? Task.CompletedTask);
+                DispatchLoopAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

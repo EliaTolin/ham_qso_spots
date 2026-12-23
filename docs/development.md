@@ -46,6 +46,7 @@ Coverage on 29/10/2026: 97.9% (Domain 100%, Infrastructure 98.6%, Host 95.4%, Ap
 | Proxy and CORS | `Infrastructure.Tests/Proxy`, `Host.Tests/ProxyApiTests`, `Host.Tests/CorsTests` | Forwarding rules against a fake handler; the real Host and client against `FakeUpstream` (a service without CORS on loopback): headers, redirects, limits (user, client address from a trusted proxy only, server), timeouts, and a test that fails if a secret reaches the log |
 | RBN stream | `Infrastructure.Tests/Rbn`, `Host.Tests/RbnApiTests` | `RbnTelnetFeed` against `FakeRbnNode` (loopback): one shared connection, server login, linger, reconnects, state (down, up, reconnecting, down after 5 min), arrival time; the SSE endpoint with a fake feed: auth (header and query, token never logged), filter by base call, 2 streams per user, ping, time limit; v2 (F71): the spot event equal to the shared fixture `rbn_sse_v2.txt`, `event: status`, anonymous users, v1 unchanged |
 | RBN skimmers (F71) | `Domain.Tests/Rbn`, `Domain.Tests/Geo`, `Application.Tests/Rbn`, `Infrastructure.Tests/Rbn`, `Host.Tests/RbnSkimmersApiTests` | Pure rules (RBN line, 6-character locator, skimmer position, listening window); node list page parser on a hand-written copy (`Fixtures/rbn_nodes_skt.html`); last good read kept, stale after 2 h or on a changed format; activity counted per minute and band, kept when Postgres fails; `rbn_nodes` and `rbn_skimmer_activity` against Postgres in Docker; `GET /v1/rbn/skimmers` equal to the shared fixture `rbn_skimmers_v1.json`, errors, auth |
+| PSK Reporter (F346) | `Domain.Tests/PskReporter`, `Application.Tests/PskReporter`, `Infrastructure.Tests/PskReporter`, `Host.Tests/PskApiTests`, `Host.Tests/PskReporterCompositionTests` | What is a hearing (no CW, no phone), the last hour, 200 stations, one per listener, 60 minutes after closing; `PskReporterFeed` against an MQTT broker in the test process (no Docker, no real service): subscribed at once, unsubscribed, state, cap with the protected first; the endpoint equal to the shared fixture `psk_sse_v1.txt`, protected callsign, limits, errors; who runs the feed with each configuration |
 | Sending spots | `Infrastructure.Tests/Sending` | `TelnetClusterSender` against `FakeDxNode` (loopback, DXSpider-like: prompt, echo, "Duplicate spot"): login, one session per user (another SSID replaces it), one user per login (refused, seen as busy), idle close also after a dropped request, password, refused login, timeouts, cap with least-recently-used eviction and busy, no second line or telnet bytes ever written |
 | Postgres, Mosquitto | `Infrastructure.Tests/Postgres`, `/Mqtt` | Real containers (`postgres:17-alpine`, `eclipse-mosquitto:2.0`, and the image of `deploy/mosquitto`) |
 | Host | `Host.Tests` | The real Host via `WebApplicationFactory` (`TestHost`: no workers, fake archive reader and token check; the local port is chosen with a test header) |
@@ -63,9 +64,11 @@ scripts/run-local.sh down     # after Ctrl+C: remove the containers and the loca
 
 The whole server on this machine, without any secret: the real public sources (DX cluster telnet as `N0CALL-87`, HamQTH, DX Summit, POTA, SOTA, WWFF; read-only, as production), the archive, MQTT news, the REST API, the proxy, the RBN stream, CORS for `http://localhost:*` and `http://127.0.0.1:*`. Tokens are checked with the public keys (JWKS) of the production HamQSO project, so a token of the app's normal Supabase session works.
 
+PSK Reporter is off in Development (`/v1/psk/{callsign}` answers with an empty snapshot and `down`). To listen for real (F346, no secret needed): `PskReporter__Enabled=true scripts/run-local.sh`.
+
 | What | Where (defaults; override with `LOCAL_PUBLIC_PORT`, `LOCAL_INTERNAL_PORT`, `LOCAL_POSTGRES_PORT`, `LOCAL_MQTT_PORT`, `LOCAL_WS_PORT`) |
 |---|---|
-| REST | `http://127.0.0.1:18080/v1/spots?program=dx` (also `/v1/dx/spots`, `/v1/proxy/...`, `/v1/rbn/...`) |
+| REST | `http://127.0.0.1:18080/v1/spots?program=dx` (also `/v1/dx/spots`, `/v1/proxy/...`, `/v1/rbn/...`, `/v1/psk/...`) |
 | Health | `http://127.0.0.1:18080/health` |
 | MQTT over WebSocket | `ws://127.0.0.1:19001/mqtt` (no TLS; password: the Supabase token) |
 | Broker auth backend | `18081` (Mosquitto in Docker calls it at `host.docker.internal`) |
@@ -153,6 +156,7 @@ Nothing else changes: merging, archive, publishing, alerts and health work for e
 | On-frequency cases (F88: tolerances, calling dials, QRT in the comment) | `tests/HamQso.Spots.Domain.Tests/Fixtures/on_frequency_cases.json` | `ham_qso_flutter/test/fixtures/` (`tunedToleranceKhz`, `BandPlan.callingDialFor`, `tunedSpot`, `commentSaysQrt`) |
 | RBN line format | `Domain/Rbn/RbnSpotLine.cs` | `RbnLineParser` in `ham_qso_flutter/lib/src/features/coverage/data/parser/` (until F71 removes it: the app reads the stream v2) |
 | F71 fixtures `rbn_skimmers_v1.json`, `rbn_sse_v2.txt` (`Host.Tests/Fixtures`) | plan F71, section 3 | `ham_qso_supabase` (skimmers), `ham_qso_flutter` (SSE): identical copies |
+| F346 fixture `psk_sse_v1.txt` (`Host.Tests/Fixtures`) | [protocol.md](protocol.md) | `ham_qso_flutter/test/fixtures/`: identical copy |
 | DXCC centres `Domain/Data/dxcc_centers.json` | `scripts/build_dxcc_centers.py` from `ham_qso_website/data/dxcc.json` | the app's `cty.csv` |
 | DXCC prefixes | `src/HamQso.Spots.Domain/Data/dxcc_prefixes.json` | `ham_qso_supabase/supabase/functions/_shared/data/` |
 | Alert payload | `Infrastructure/Alerts/AlertSpotPayload.cs` | `NormalizedSpot` in `ham_qso_supabase/.../match_alerts/types.ts`, parsed by `alert_spots/api/parse-spots.ts` |

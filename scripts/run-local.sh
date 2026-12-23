@@ -11,6 +11,7 @@
 # Tokens are checked with the public keys of the production project, as in production.
 # Ports (override with the environment): LOCAL_PUBLIC_PORT, LOCAL_INTERNAL_PORT,
 # LOCAL_POSTGRES_PORT, LOCAL_MQTT_PORT, LOCAL_WS_PORT.
+# PskReporter__Enabled=true: listens to PSK Reporter too (/v1/psk, off by default here).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,7 +25,7 @@ compose=(docker compose -f deploy/local/compose.yaml)
 case "${1:-up}" in
   down) "${compose[@]}" down -v; exit 0 ;;
   up) ;;
-  -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
 esac
 
@@ -43,7 +44,7 @@ Spots server (local, Development):
   REST    http://127.0.0.1:${LOCAL_PUBLIC_PORT}/v1/spots?program=dx   (Authorization: Bearer <Supabase token>)
   Health  http://127.0.0.1:${LOCAL_PUBLIC_PORT}/health
   MQTT    ws://127.0.0.1:${LOCAL_WS_PORT}/mqtt   (MQTT over WebSocket, no TLS; password: the Supabase token)
-  Also    /v1/dx/spots (off: 503 sending_disabled), /v1/proxy/{service}/..., /v1/rbn/{callsign}
+  Also    /v1/dx/spots (off: 503 sending_disabled), /v1/proxy/{service}/..., /v1/rbn/{callsign}, /v1/psk/{callsign}
   CORS    http://localhost:* and http://127.0.0.1:* (any port)
 Stop: Ctrl+C (server), then scripts/run-local.sh down (containers and local archive).
 

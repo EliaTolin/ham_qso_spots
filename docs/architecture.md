@@ -15,6 +15,7 @@ POTA, SOTA, WWFF ──────►│                        └→ Mosquitt
                         │   /v1/proxy/{service} (web app → QRZ, eQSL, SOTA… without CORS)                     │
                         │   GET /v1/rbn/{call} (SSE, coverage test; one RBN telnet, always open)              │
                         │   GET /v1/rbn/skimmers (who listens on a band; RBN node list, activity 48 h)        │
+                        │   GET /v1/psk/{call} (SSE, who hears me now; one PSK Reporter MQTT, memory only)    │
                         └──────────┬──────────────────────────────┬───────────────────────────────────────────┘
                                    │ alert_spots (secret key)     │ wss://spot.hamqso.app/mqtt, https://spot.hamqso.app/v1/spots
                                    ▼                              ▼
@@ -24,7 +25,7 @@ POTA, SOTA, WWFF ──────►│                        └→ Mosquitt
 
 | Container | Image | Role |
 |---|---|---|
-| `server` | this repo (`Dockerfile`) | sources, ingestion, archive, publishing, REST API, spot sending, CORS proxy and RBN stream for the web app, broker auth backend, health |
+| `server` | this repo (`Dockerfile`) | sources, ingestion, archive, publishing, REST API, spot sending, CORS proxy, RBN and PSK Reporter streams, broker auth backend, health |
 | `postgres` | `postgres:17-alpine` | the archive (`dx_spots`), 7 days; the RBN node list (`rbn_nodes`) and the skimmers' activity (`rbn_skimmer_activity`, 48 hours); volume `postgres-data` |
 | `mosquitto` | `deploy/mosquitto/Dockerfile` (`iegomez/mosquitto-go-auth` + config) | MQTT broker for the apps; no persistence |
 
@@ -33,9 +34,9 @@ POTA, SOTA, WWFF ──────►│                        └→ Mosquitt
 | Project | Contains | Depends on |
 |---|---|---|
 | `HamQso.Spots.Domain` | `Spot`, bands, band plan and mode, DXCC by prefix, base callsign (shared cases with the app and the backend), duplicate rule, the spot on a frequency (`SpotOnFrequency`, shared cases with the app), enrichment, topics, the DX line a user may send and the telnet login (`Spotting/`), the RBN rules of F71 (`Rbn/`: the RBN line, where a skimmer is, which skimmers listen; `Geo/Maidenhead`). Pure functions only | nothing |
-| `HamQso.Spots.Application` | Ports (`ISpotSource`, `ISpotStore`, `ISpotReader`, `ISpotPublisher`, `IAlertNotifier`, `ITokenValidator`, `ISourceHealth`, `IProfileReader`, `IClusterSender`, `IUpstreamProxy`, `IRbnFeed`, `IRbnNodeSource`, `IRbnNodeStore`, `IRbnActivityStore`), use cases (`IngestSpots`, `GetSpots`, `GetSpotOnFrequency`, `SendDxSpot`, `ForwardToUpstream`, `WatchRbn`, `RefreshRbnNodes`, `RecordSkimmerActivity`, `GetListeningSkimmers`, `LocateSkimmer`), in-memory dedup, sliding-window limits (`Limits/`), broker access rules, health registry | Domain |
-| `HamQso.Spots.Infrastructure` | Adapters: telnet and HTTP sources, Postgres store, MQTT publisher, Supabase alerts notifier, JWT validator, Supabase profile reader, telnet sender (`Sending/`), proxy allowlist and forwarding (`Proxy/`), shared RBN telnet feed, RBN node list page and RBN tables (`Rbn/`) | Application |
-| `HamQso.Spots.Host` | Composition root, background workers, CORS, endpoints (`/health`, `/v1/spots`, `/v1/spots/on-frequency`, `/v1/references/catalog`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`, `/mqtt/*`) | Application, Infrastructure |
+| `HamQso.Spots.Application` | Ports (`ISpotSource`, `ISpotStore`, `ISpotReader`, `ISpotPublisher`, `IAlertNotifier`, `ITokenValidator`, `ISourceHealth`, `IProfileReader`, `IClusterSender`, `IUpstreamProxy`, `IRbnFeed`, `IRbnNodeSource`, `IRbnNodeStore`, `IRbnActivityStore`, `IPskFeed`, `IPskListener`), use cases (`IngestSpots`, `GetSpots`, `GetSpotOnFrequency`, `SendDxSpot`, `ForwardToUpstream`, `WatchRbn`, `RefreshRbnNodes`, `RecordSkimmerActivity`, `GetListeningSkimmers`, `LocateSkimmer`, `WatchPsk`), in-memory dedup, sliding-window limits (`Limits/`), broker access rules, health registry | Domain |
+| `HamQso.Spots.Infrastructure` | Adapters: telnet and HTTP sources, Postgres store, MQTT publisher, Supabase alerts notifier, JWT validator, Supabase profile reader, telnet sender (`Sending/`), proxy allowlist and forwarding (`Proxy/`), shared RBN telnet feed, RBN node list page and RBN tables (`Rbn/`), the PSK Reporter MQTT feed (`PskReporter/`) | Application |
+| `HamQso.Spots.Host` | Composition root, background workers, CORS, endpoints (`/health`, `/v1/spots`, `/v1/spots/on-frequency`, `/v1/references/catalog`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`, `/v1/psk/*`, `/mqtt/*`) | Application, Infrastructure |
 
 ## Sources
 
@@ -148,6 +149,21 @@ GET /v1/rbn/skimmers ◄── GetListeningSkimmers (activity + LocateSkimmer + 
 - The stream endpoint: v1 signed-in users only, v2 anonymous users too (RBN spots are public and the call is in the path); token in the `Authorization` header only (a token in the URL would end up in logs and histories), a `: ping` every 15 s, at most 15 minutes per stream, v2 adds `event: status` when the feed changes state. Logged: user, callsign, version, number of lines, why it ended.
 - RBN terms: no written terms for the telnet or the data; Elia writes to RBN for an app that is paid (F71 note, "Fonti dei dati" 4). The node list is read at most every 30 minutes, with no User-Agent (B361).
 
+## PSK Reporter: one connection, two listeners (F107, F346)
+
+```
+mqtt.pskreporter.info (TLS) ──► PskReporterFeed (one connection, only the topics of the callsigns wanted)
+                                    ├─► ProtectionCollector (F107: the protected callsigns)
+                                    └─► PskHearings (F346: the callsigns with an open stream) ──► WatchPsk ──► GET /v1/psk/{call}
+```
+
+- `PskReporterFeed` knows its listeners only as `IPskListener`: which callsigns each wants, and the reports offered to all of them. `PskReporterWorker` runs it when at least one listener is on (`Protection:PskReporterEnabled` with the Supabase key, `PskReporter:Enabled` without any secret).
+- **Subscriptions** (`PskTopics`): each callsign and its suffixes, never the whole feed; looked at every 10 s and at once when a stream opens. At most `Protection:PskReporterMaxCallsigns` callsigns, **the protected ones first**; a callsign left out has its feed `down`.
+- `PskHearings` (memory only, nothing in the database): the hearings of the last 60 minutes by `heard_at`, the latest of each listening station, at most 200 stations per callsign; a report older than the one known does not replace it. A callsign is followed from the first stream to 60 minutes after the last one closes (at most 5000 without a stream, the ones closed longest ago go first).
+- `PskHearing.Of` is the only place that decides what is a hearing: no CW, no phone, no missing mode, not the station itself; `heard_at` is the report's `t`, or the arrival when missing or later than it.
+- `ProtectedCallsignAccess`: a protected callsign only for the account whose profile has it. If the profile cannot be read the answer is "try again" (429), not a refusal. Between a start and the first reading of the protected callsigns nobody is known as protected; a callsign protected while a stream is open stops at the next opening (15 minutes at most).
+- **Shared with the RBN stream**: `StreamPlaces` (how many streams), `SseWriter` (events, ping, state, time limit), `FeedStateTracker` (`up`, `reconnecting`, `down` after 5 minutes). A stream of `/v1/psk` is not a coverage test: it does not count as the owner transmitting (B372).
+
 ## Outside services: nothing that says HamQSO (B361)
 
 Rule of Elia (09/12/2026): what the server sends to a service that is not ours says nothing of HamQSO or of us: no User-Agent of ours, no `appcontact`, no callsign of Elia, no hamqso.app. The only exception is **SOTA**, which asked for the app name and a callsign (B26).
@@ -155,7 +171,7 @@ Rule of Elia (09/12/2026): what the server sends to a service that is not ours s
 - **HTTP**: every client that calls outside (the spot feeds, the RBN node list, the national registers of F154, the open data of F257) has no default header and is registered with `.AsOutbound()`, which puts it on `OutboundHttp.CreateHandler` (`Infrastructure/Http`): no cookies, no trace headers (`traceparent`). Only the SOTA feed adds its User-Agent.
 - **A service that refuses requests without a User-Agent** gets `OutboundHttp.GenericUserAgent`, the one of a common browser (Chrome on Windows), never empty and never ours. Today only the MIC register of Japan (CloudFront answers 403 without a `Mozilla` agent; checked on 09/12/2026: every other source answers the same with no User-Agent).
 - **Telnet**: the spot nodes and the RBN are logged in as `N0CALL-87` (`Telnet:Callsign`, `Rbn:Callsign`), not a callsign of ours. Sending a spot logs in as the user's own callsign (`/v1/dx/spots`): the user's own data, sent by the user.
-- **MQTT** to PSKReporter (F107): no client id of ours (the library picks a random one), no account.
+- **MQTT** to PSKReporter (F107, F346): a random client id, new at every connection, no account; only the callsigns in the topics.
 - **The proxy** (`/v1/proxy`) adds nothing of the server: it forwards the user's own request, only the allowed headers, and is `.AsOutbound()` too (no cookies, no `traceparent`; B369). The app's `X-HamQSO-User-Agent` (`HamQSO/<version> (<CALL>)`, sent today only for Club Log, F240) never goes out as it is: the service gets `OutboundHttp.GenericUserAgent` followed by the user's callsign, `(<CALL>)`, so no app name, no hamqso.app (B369, Elia: Club Log knows the app from its API key; the user's callsign and key stay). Without that header the client's own `User-Agent` (the browser's) goes out as it is.
 - A Host test (`FeedClientsTests`) checks the headers and the handler of every one of these clients as the Host registers them, SOTA included. A second one (`OutboundSourceGuardTests`) reads the source: a User-Agent, From or Referrer header, or `IU4VRB`/`hamqso.app`/`appcontact`, may only be in the allowed files (SOTA, the feed factory, `OutboundHttp`, the MIC register, the proxy), and every `AddHttpClient` is `.AsOutbound()` unless it calls only our Supabase (the proxy included, B369).
 
@@ -230,7 +246,7 @@ Four public sources, kept in Postgres and served by `GET /v1/stations` ([protoco
 - **Sending spots**: only tokens of the HamQSO project of signed-in users (`TokenUser.IsReader` and `IsAnonymous` false); the login is always the profile's callsign, never one from the request.
 - **Tokens** (`SupabaseJwtValidator`): ES256 signature checked with the public keys (JWKS) of the project that issued the token, issuer `https://<project>.supabase.co/auth/v1`, audience `authenticated`, expiry. Accepted projects: HamQSO (`Supabase:Url`) and the readers (`Supabase:ReaderUrls`, today HamQRG `dhmzkhipxvxtbbchvquc`), which may only read like HamQSO users; the alerts stay on HamQSO. A token of any other issuer is refused before any request, so keys are fetched only from the configured projects. Keys cached 10 minutes per project; an unknown key id forces a refresh at most once a minute per project; if Supabase does not answer, the cached keys are kept (tokens signed with them are still accepted, others are refused).
 - **CORS**: the HTTP API answers browsers of the origins in `Cors:Origins` only (see [protocol.md](protocol.md#cors)); no cookies are used.
-- **Ports**: `8080` is public (Traefik routes `/` to it: `/health`, `/v1/spots`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`); `8081` only in the Docker network (`/mqtt/*` for Mosquitto). The `/mqtt` endpoints check the local port of the connection, not the `Host` header.
+- **Ports**: `8080` is public (Traefik routes `/` to it: `/health`, `/v1/spots`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`, `/v1/psk/*`); `8081` only in the Docker network (`/mqtt/*` for Mosquitto). The `/mqtt` endpoints check the local port of the connection, not the `Host` header.
 - `/health` is public and shows only the state of each entry, never error messages (those go to the log).
 
 ## Health

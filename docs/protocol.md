@@ -482,6 +482,63 @@ data: {"feed":"reconnecting"}
 | `429` | `{"error": "too_many_streams", "retry_after_s": 30}` + `Retry-After` | 2 streams of this user already open, or (anonymous) 4 of this client address |
 | `429` | `{"error": "busy", "retry_after_s": 30}` + `Retry-After` | (v2, anonymous) 300 anonymous streams open on the server |
 
+## Stream: `GET /v1/psk/{callsign}` (who hears me now, F346)
+
+Who is hearing a station in the digital modes, from PSK Reporter, as **Server-Sent Events**: first the last hour, then each hearing as it arrives. Same rules as `GET /v1/rbn/{callsign}?v=2` (read with `fetch`, `event:`/`data:` lines, `: ping` every 15 s, at most 15 minutes and then `event: end` / `data: time_limit`), with the differences below.
+
+```
+GET https://spot.hamqso.app/v1/psk/IU4VRB/P
+Authorization: Bearer <access_token>
+Accept: text/event-stream
+```
+
+- **Who**: every HamQSO user, anonymous ones included. HamQRG users get `403 not_allowed`. A **protected callsign** (F107) is only for the signed-in account that protects it, whatever the prefix or suffix: anyone else gets `403 callsign_protected`.
+- **`{callsign}`**: as for the RBN. The server listens to its base call and to the base call with `/P`, `/M`, `/QRP`, `/MM`, `/A`. A call with a prefix (`EA8/IU4VRB`) cannot be followed as such: PSK Reporter has no filter for it, so the stream is the one of its base call.
+- **What is left out**: CW and phone (CW is the RBN's), reports without a mode, a station hearing itself.
+- **Limits**: as for the RBN (2 streams per user; anonymous users 4 per client address and 300 on the server), **counted apart** from the RBN's.
+- **The first time** a callsign is opened the snapshot is empty: PSK Reporter's feed has no past. The server then keeps listening for 60 minutes after the last stream closes, so coming back finds the hour. Nothing is written to a database: a restart of the server empties it.
+
+Events (shared fixture `psk_sse_v1.txt`, identical in the app's tests):
+
+```
+: connected
+
+event: snapshot
+data: {"server_time":"2026-12-22T17:42:10.000Z","stations":[{"call":"EA8DEMO/P","locator":"IL18","lat":28.5,"lon":-17,"dxcc":29,"continent":"AF","band":"20m","frequency_khz":14075.12,"mode":"FT8","snr_db":-14,"heard_at":"2026-12-22T17:38:30Z","received_at":"2026-12-22T17:40:02.120Z"},{"call":"PY2DEMO","locator":null,"lat":null,"lon":null,"dxcc":108,"continent":"SA","band":"20m","frequency_khz":14075.12,"mode":"FT8","snr_db":null,"heard_at":"2026-12-22T17:41:15Z","received_at":"2026-12-22T17:41:48.007Z"}]}
+
+event: heard
+data: {"call":"OH2DEMO","locator":"KP20LE","lat":60.19,"lon":24.96,"dxcc":224,"continent":"EU","band":"20m","frequency_khz":14075.12,"mode":"FT8","snr_db":-3,"heard_at":"2026-12-22T17:41:45Z","received_at":"2026-12-22T17:42:12.418Z"}
+
+event: status
+data: {"feed":"reconnecting"}
+```
+
+- `snapshot`: **once, always the first event** (before any `status`). `server_time`: the server's "now", to reckon "how long ago" without trusting the phone's clock. `stations`: who heard the station in the last 60 minutes (by `heard_at`), **one entry per listener**, the latest, at most 200, in order of arrival, oldest first.
+- `heard`: a new hearing, same fields. It replaces the entry of the same `call`. A late report older than the one already known for that listener is not sent.
+- `status`: `feed` is `up`, `reconnecting` or `down`, as for the RBN: sent after the snapshot if the feed is not up, then when it changes. `down` also when the server follows too many callsigns to follow this one, or when the feed is switched off.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `call` | string | Who heard the station, in capitals |
+| `locator` | string or null | Its locator, in capitals, at most 6 characters; null if missing or not valid |
+| `lat`, `lon` | number or null | Centre of the locator's cell, two decimals; null without a locator |
+| `dxcc`, `continent` | int, string, or null | The listener's DXCC entity (ADIF) and continent, from its call |
+| `band` | string or null | `20m` |
+| `frequency_khz` | number | Frequency |
+| `mode` | string | `FT8`, `FT4`… |
+| `snr_db` | int or null | Signal to noise |
+| `heard_at` | string | When the listener heard it (UTC, seconds). Never later than `received_at` |
+| `received_at` | string | When the server got it (UTC, milliseconds): listeners send their reports in batches, up to some minutes later |
+
+| Status | Body | When |
+|---|---|---|
+| `200` | the event stream | |
+| `400` | `{"error": "invalid_callsign"}` | Not a callsign |
+| `401` | empty | No token, or not a valid Supabase token |
+| `403` | `{"error": "not_allowed"}` / `{"error": "callsign_protected"}` | Reader project / protected by someone else |
+| `429` | `{"error": "too_many_streams", "retry_after_s": 30}` + `Retry-After` | As for the RBN |
+| `429` | `{"error": "busy", "retry_after_s": 30}` + `Retry-After` | 300 anonymous streams on the server; or, for a protected callsign, the user's profile cannot be read now |
+
 ## REST: `GET /v1/rbn/skimmers` (who is listening, F71)
 
 The skimmers of the Reverse Beacon Network that are listening on a band, each with its true position: the forecast of the coverage test (Supabase `coverage_forecast`) asks it for the skimmers of the test and for the forecast "now".
@@ -598,11 +655,12 @@ Attribution where shown: "ARRL LoTW", "eQSL.cc", "PSKReporter", "POTA".
 
 ## CORS
 
-The HTTP API (`/v1/spots`, `/v1/spots/on-frequency`, `/v1/spots/search`, `/v1/references/catalog`, `/v1/stations`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
+The HTTP API (`/v1/spots`, `/v1/spots/on-frequency`, `/v1/spots/search`, `/v1/references/catalog`, `/v1/stations`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`, `/v1/psk`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
 
 ## Limits and attribution
 
 - At most 200 spots per answer. No rate limit on the lists or on `/v1/spots/on-frequency` yet: be gentle (one list per open or reconnection, one question per frequency, not polling). `/v1/spots/search`: 60 searches a minute per user. Sending spots is limited (above).
 - HamQTH asks to show "Data provided by HamQTH.com" where its data is shown.
 - RBN data (spots, skimmers, node list): cite "Reverse Beacon Network" with a link to https://www.reversebeacon.net where it is shown (F71).
+- PSK Reporter data (F346): cite "PSK Reporter" with a link to https://pskreporter.info where it is shown.
 - Tested capacity (27/10/2026): up to 500 clients connected at once with news delivered to all within 0.9 s (95th percentile); about 900 is the current limit.

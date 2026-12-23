@@ -106,7 +106,13 @@ public sealed class TestHost : WebApplicationFactory<Program>
             s.AddSingleton<IPskFeed>(Psk);
             s.AddSingleton(new Application.PskReporter.PskHearings(PskClock));
             s.AddSingleton<IProtectedCallsignSource>(Protected);
-            s.AddSingleton<Application.Protection.ProtectedCallsignRegistry>();
+            s.AddSingleton(sp =>
+            {
+                var registry = new Application.Protection.ProtectedCallsignRegistry(Protected, sp.GetRequiredService<ISourceHealth>());
+                // Read once, as ProtectionWorker does at the start (the fake answers at once).
+                registry.RefreshAsync(CancellationToken.None).GetAwaiter().GetResult();
+                return registry;
+            });
             s.AddSingleton<IRbnActivityStore>(RbnActivity);
             s.AddSingleton(RbnNodes);
             s.AddSingleton(new Application.Protection.OpenCoverageTests(CoverageClock));
@@ -263,7 +269,11 @@ public sealed class TestHost : WebApplicationFactory<Program>
     {
         public List<string> Callsigns { get; } = [];
 
-        public Task<IReadOnlyList<string>> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([.. Callsigns]);
+        /// <summary>Thrown instead of answering.</summary>
+        public Exception? Failure { get; set; }
+
+        public Task<IReadOnlyList<string>> LoadAsync(CancellationToken cancellationToken) =>
+            Failure is null ? Task.FromResult<IReadOnlyList<string>>([.. Callsigns]) : Task.FromException<IReadOnlyList<string>>(Failure);
     }
 
     /// <summary>The RBN without telnet: Push sends a line to everyone reading, <see cref="FakeFeedState.SetStatus"/> changes its state.</summary>

@@ -40,6 +40,62 @@ public class ProtectedCallsignAccessTests
     public async Task When_the_profile_cannot_be_read_it_is_neither_a_yes_nor_a_no() =>
         Assert.Equal(CallsignAccess.Unknown, await Ask(Owner, "IN3FOB", new Broken()));
 
+    [Fact]
+    public async Task While_the_protected_callsigns_were_never_read_it_cannot_be_told_for_anyone()
+    {
+        var source = new Sometimes { Failure = new HttpRequestException("supabase down") };
+        var registry = new ProtectedCallsignRegistry(source, new RecordingHealth());
+        var access = new ProtectedCallsignAccess(new Profiles(), registry);
+        await registry.RefreshAsync(Ct);
+        Assert.Equal(CallsignAccess.Unknown, await access.OfAsync(Owner, "IN3FOB", Ct));
+        Assert.Equal(CallsignAccess.Unknown, await access.OfAsync(Owner with { IsAnonymous = true }, "K1ABC", Ct));
+
+        source.Failure = null;
+        await registry.RefreshAsync(Ct);
+        Assert.Equal(CallsignAccess.Allowed, await access.OfAsync(Owner, "K1ABC", Ct));
+
+        source.Failure = new HttpRequestException("supabase down");
+        await registry.RefreshAsync(Ct);
+        Assert.Equal(CallsignAccess.Allowed, await access.OfAsync(Owner, "K1ABC", Ct));
+    }
+
+    [Fact]
+    public async Task Who_is_looking_is_refused_when_the_callsign_becomes_protected_by_someone_else()
+    {
+        var source = new Sometimes();
+        var registry = new ProtectedCallsignRegistry(source, new RecordingHealth());
+        var access = new ProtectedCallsignAccess(new Profiles(), registry);
+        await registry.RefreshAsync(Ct);
+        using var end = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var other = access.WaitUntilRefusedAsync(new TokenUser("other", false, false), "IN3FOB/P", end.Token);
+        var owner = access.WaitUntilRefusedAsync(Owner, "IN3FOB", end.Token);
+
+        source.Callsigns = ["DL1XYZ"];
+        await registry.RefreshAsync(Ct);
+        await Task.Delay(50, Ct);
+        Assert.False(other.IsCompleted);
+
+        source.Callsigns = ["DL1XYZ", "IN3FOB"];
+        await registry.RefreshAsync(Ct);
+        await other.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        await Task.Delay(50, Ct);
+        Assert.False(owner.IsCompleted);
+        await end.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => owner);
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private sealed class Sometimes : IProtectedCallsignSource
+    {
+        public IReadOnlyList<string> Callsigns { get; set; } = [];
+
+        public Exception? Failure { get; set; }
+
+        public Task<IReadOnlyList<string>> LoadAsync(CancellationToken cancellationToken) =>
+            Failure is null ? Task.FromResult(Callsigns) : Task.FromException<IReadOnlyList<string>>(Failure);
+    }
+
     private sealed class Profiles : IProfileReader
     {
         public Task<string?> CallsignAsync(string userId, CancellationToken cancellationToken) =>

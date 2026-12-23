@@ -38,11 +38,11 @@ public sealed class PskApiTests : IDisposable
         await host.Services.GetRequiredService<ProtectedCallsignRegistry>().RefreshAsync(Ct);
     }
 
-    private void Hear(string receivedAt, string receiver, string? locator, int? snr, string heardAt)
+    private void Hear(string receivedAt, string receiver, string? locator, int? snr, string heardAt, string sender = "IU2DEMO")
     {
         var at = DateTimeOffset.Parse(receivedAt, System.Globalization.CultureInfo.InvariantCulture);
         host.PskClock.SetUtcNow(at);
-        Hearings.Offer(new PskReport("IU2DEMO", receiver, locator, "20m", 14075.12, "FT8", snr, DateTimeOffset.Parse(heardAt, System.Globalization.CultureInfo.InvariantCulture)), at);
+        Hearings.Offer(new PskReport(sender, receiver, locator, "20m", 14075.12, "FT8", snr, DateTimeOffset.Parse(heardAt, System.Globalization.CultureInfo.InvariantCulture)), at);
     }
 
     private static void AssertSame(string expected, string actual)
@@ -163,6 +163,45 @@ public sealed class PskApiTests : IDisposable
         Assert.Equal(HttpStatusCode.TooManyRequests, stream.Response.StatusCode);
         Assert.Equal("30", stream.Response.Headers.GetValues("Retry-After").Single());
         Assert.Equal("busy", await ErrorOf(stream));
+    }
+
+    [Fact]
+    public async Task While_the_protected_callsigns_were_never_read_nobody_listens_and_after_the_first_read_they_do()
+    {
+        host.Protected.Failure = new HttpRequestException("supabase down");
+        using (var stream = await Open("K1ABC"))
+        {
+            Assert.Equal(HttpStatusCode.TooManyRequests, stream.Response.StatusCode);
+            Assert.Equal("30", stream.Response.Headers.GetValues("Retry-After").Single());
+            Assert.Equal("busy", await ErrorOf(stream));
+        }
+        Assert.Empty(Hearings.Callsigns());
+
+        host.Protected.Failure = null;
+        await host.Services.GetRequiredService<ProtectedCallsignRegistry>().RefreshAsync(Ct);
+        using var again = await Open("K1ABC");
+        Assert.Equal(HttpStatusCode.OK, again.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_stream_ends_when_its_callsign_becomes_protected_and_opening_it_again_is_refused()
+    {
+        host.Settings["PskReporter:MaxStreamDuration"] = "00:01:00";
+        using var other = await Open("IU4VRB", TestHost.AnonymousToken);
+        using var owner = await Open("IU4VRB");
+        await other.NextWholeEventAsync();
+        await owner.NextWholeEventAsync();
+
+        await Protect("IU4VRB");
+
+        var line = await other.NextAsync();
+        while (line.Length == 0 || line == ": ping") line = await other.NextAsync();
+        Assert.Equal("<end>", line);
+        using var again = await Open("IU4VRB", TestHost.AnonymousToken);
+        Assert.Equal(HttpStatusCode.Forbidden, again.Response.StatusCode);
+        Assert.Equal("callsign_protected", await ErrorOf(again));
+        Hear("2026-12-22T17:42:12.418Z", "OH2DEMO", "KP20LE", -3, "2026-12-22T17:41:45Z", "IU4VRB");
+        Assert.StartsWith("event: heard\n", await owner.NextWholeEventAsync(), StringComparison.Ordinal);
     }
 
     [Fact]

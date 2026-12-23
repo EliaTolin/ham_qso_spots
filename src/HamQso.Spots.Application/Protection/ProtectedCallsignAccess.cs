@@ -3,7 +3,7 @@ using HamQso.Spots.Domain.Callsigns;
 
 namespace HamQso.Spots.Application.Protection;
 
-/// <summary>May a user look at a callsign: <see cref="Unknown"/> when their profile cannot be read now.</summary>
+/// <summary>May a user look at a callsign: <see cref="Unknown"/> when it cannot be told now (the protected callsigns never read yet, or the profile not readable).</summary>
 public enum CallsignAccess
 {
     Allowed,
@@ -21,7 +21,9 @@ public sealed class ProtectedCallsignAccess(IProfileReader profiles, ProtectedCa
     public async Task<CallsignAccess> OfAsync(TokenUser user, string callsign, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        if (registry?.Current.Match(callsign) is not { } owned) return CallsignAccess.Allowed;
+        if (registry is null) return CallsignAccess.Allowed;
+        if (!registry.HasLoaded) return CallsignAccess.Unknown;
+        if (registry.Current.Match(callsign) is not { } owned) return CallsignAccess.Allowed;
         if (user.IsAnonymous || user.IsReader) return CallsignAccess.Protected;
         try
         {
@@ -31,6 +33,17 @@ public sealed class ProtectedCallsignAccess(IProfileReader profiles, ProtectedCa
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return CallsignAccess.Unknown;
+        }
+    }
+
+    /// <summary>For who is already looking: ends when the user may no longer, asked again at every change of the protected callsigns.</summary>
+    public async Task WaitUntilRefusedAsync(TokenUser user, string callsign, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var change = registry?.NextChange ?? Task.Delay(Timeout.Infinite, cancellationToken);
+            if (await OfAsync(user, callsign, cancellationToken).ConfigureAwait(false) != CallsignAccess.Allowed) return;
+            await change.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 }

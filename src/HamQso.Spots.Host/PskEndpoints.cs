@@ -31,11 +31,13 @@ public static partial class PskEndpoints
             switch (await access.OfAsync(user, station, http.RequestAborted))
             {
                 case CallsignAccess.Protected: return ApiResults.Error(StatusCodes.Status403Forbidden, "callsign_protected");
-                // The profile cannot be read now: to be tried again, not a "no".
+                // It cannot be told now (protected callsigns or profile not read): to be tried again, not a "no".
                 case CallsignAccess.Unknown: return Refused(http, "busy", null);
             }
 
             using var watch = watchPsk.Open(station);
+            using var ended = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+            var guard = WatchPsk.CloseWhenRefusedAsync(watch, access, user, station, ended.Token);
             var (hearings, reason) = await SseWriter.WriteAsync(
                 http,
                 watch.Heard.ReadAllAsync,
@@ -44,6 +46,8 @@ public static partial class PskEndpoints
                 new SseTimes(options.Value.Heartbeat, options.Value.MaxStreamDuration),
                 time,
                 first: SseWriter.Event("snapshot", PskJson.Snapshot(watch)));
+            await ended.CancelAsync();
+            await guard;
             LogStream(logger, user.UserId, station, watch.Snapshot.Count, hearings, reason);
             return Results.Empty;
         });

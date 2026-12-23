@@ -1,4 +1,5 @@
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Application.Protection;
 using HamQso.Spots.Application.Streams;
 
 namespace HamQso.Spots.Application.PskReporter;
@@ -17,6 +18,24 @@ public sealed class WatchPsk(PskHearings hearings, IPskFeed feed)
         var watch = hearings.Open(callsign);
         feed.Resync();
         return watch;
+    }
+
+    /// <summary>
+    /// Closes an open stream when its callsign becomes protected by someone else: the client opens it again and gets
+    /// the refusal. Runs until then, or until <paramref name="ended"/>.
+    /// </summary>
+    public static async Task CloseWhenRefusedAsync(PskWatch watch, ProtectedCallsignAccess access, TokenUser user, string callsign, CancellationToken ended)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        ArgumentNullException.ThrowIfNull(access);
+        try
+        {
+            await access.WaitUntilRefusedAsync(user, callsign, ended).ConfigureAwait(false);
+            watch.Dispose();
+        }
+        catch (OperationCanceledException) when (ended.IsCancellationRequested)
+        {
+        }
     }
 
     /// <summary>The state of the feed for this callsign.</summary>

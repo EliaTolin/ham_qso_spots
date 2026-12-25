@@ -69,9 +69,10 @@ public sealed class CorsTests : IDisposable
 
     [Theory]
     [InlineData("https://app.hamqso.app", HttpStatusCode.NoContent, "https://app.hamqso.app")]
+    [InlineData("https://assistenza.hamqso.app", HttpStatusCode.NoContent, "https://assistenza.hamqso.app")]
     [InlineData("http://localhost:5173", HttpStatusCode.NoContent, "")]
     [InlineData("https://evil.example", HttpStatusCode.NoContent, "")]
-    public async Task In_production_only_the_web_app_at_app_hamqso_app_is_allowed(string origin, HttpStatusCode status, string allowed)
+    public async Task In_production_only_the_two_addresses_of_the_web_app_are_allowed(string origin, HttpStatusCode status, string allowed)
     {
         using var production = new TestHost { Environment = "Production" };
         using var request = new HttpRequestMessage(HttpMethod.Options, "/v1/dx/spots");

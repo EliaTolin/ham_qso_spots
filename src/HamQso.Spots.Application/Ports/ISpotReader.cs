@@ -29,7 +29,26 @@ public interface ISpotReader
 /// Which spots: one program, optionally some bands and modes. Bands and modes
 /// are the topic segments ("20m", "cw"; "other" when unknown); empty means all.
 /// </summary>
-public sealed record SpotFilter(SpotProgram Program, IReadOnlyList<string> Bands, IReadOnlyList<string> Modes);
+public sealed record SpotFilter(SpotProgram Program, IReadOnlyList<string> Bands, IReadOnlyList<string> Modes)
+{
+    /// <summary>B633: the continent of the station ("AS"), null means any.</summary>
+    public string? DxContinent { get; init; }
+
+    /// <summary>B633: only these DXCC entities; empty means all.</summary>
+    public IReadOnlyList<int> Dxcc { get; init; } = [];
+
+    /// <summary>B633: every DXCC entity but these.</summary>
+    public IReadOnlyList<int> DxccExcluded { get; init; } = [];
+
+    /// <summary>B633: at least one spotter or skimmer is there: "EU", "Z15" or "D248"; null means anywhere.</summary>
+    public string? HeardFrom { get; init; }
+
+    /// <summary>B633: the CW speed in WPM; a spot without one passes. Null means any.</summary>
+    public SpeedRange? Wpm { get; init; }
+}
+
+/// <summary>From <paramref name="Min"/> to <paramref name="Max"/>, ends included; no <paramref name="Max"/> means and faster.</summary>
+public sealed record SpeedRange(int Min, int? Max);
 
 /// <summary>
 /// A list of spots and the archive seq it is current to. The same shape goes

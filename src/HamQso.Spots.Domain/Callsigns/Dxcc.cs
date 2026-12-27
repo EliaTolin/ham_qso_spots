@@ -55,7 +55,7 @@ public static partial class Dxcc
         // prefix (KG4/K1ABC); KG4ABC and KG4A are US calls of the 4th district.
         if (c.StartsWith("KG4", StringComparison.Ordinal) && data.Prefixes.GetValueOrDefault("KG4") == Guantanamo)
         {
-            return Guantanamo2Letters().IsMatch(c) ? Guantanamo : Usa;
+            return IsGuantanamo(c) ? Guantanamo : Usa;
         }
         for (var len = Math.Min(c.Length, data.MaxPrefix); len > 0; len--)
         {
@@ -63,6 +63,9 @@ public static partial class Dxcc
         }
         return null;
     }
+
+    /// <summary>KG4 is Guantanamo Bay only as KG4 or KG4 and two letters; <paramref name="entityCall"/> from <see cref="EntityCallsign"/>.</summary>
+    internal static bool IsGuantanamo(string entityCall) => Guantanamo2Letters().IsMatch(entityCall);
 
     /// <summary>The centre of a DXCC entity (cty.csv, east positive), or null (F71: a skimmer outside the RBN node list).</summary>
     public static (double Lat, double Lon)? CentreOf(int? dxcc) =>

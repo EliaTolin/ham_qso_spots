@@ -1,6 +1,7 @@
 using System.Data;
 using Dapper;
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Domain.Callsigns;
 using HamQso.Spots.Domain.Spots;
 using Npgsql;
 
@@ -20,13 +21,13 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
     private const string Columns =
         "program, spot_key, callsign, frequency_khz, spot_time, feeds, spotters, band, mode, mode_source, mode_category, " +
         "reference, location, dxcc, continent, latitude, longitude, comment, spotter_locator, " +
-        "reference_name, activator_name, altitude_m, points, lotw, eqsl, qrt, operator_name, operator_city, operator_region, operator_locator, hamqso, skimmers, speed, speed_unit, base_callsign";
+        "reference_name, activator_name, altitude_m, points, lotw, eqsl, qrt, operator_name, operator_city, operator_region, operator_locator, hamqso, skimmers, speed, speed_unit, base_callsign, dx_areas, heard_from";
 
     private const string Upsert =
         $"insert into dx_spots ({Columns}) values (@Program, @SpotKey, @Callsign, @FrequencyKhz, @SpotTime, @Feeds, @Spotters, " +
         "@Band, @Mode, @ModeSource, @ModeCategory, @Reference, @Location, @Dxcc, @Continent, @Latitude, @Longitude, @Comment, @SpotterLocator, " +
         "@ReferenceName, @ActivatorName, @AltitudeM, @Points, @Lotw, @Eqsl, @Qrt, @OperatorName, @OperatorCity, @OperatorRegion, @OperatorLocator, @Hamqso, " +
-        "@Skimmers::jsonb, @Speed, @SpeedUnit, @BaseCallsign) " +
+        "@Skimmers::jsonb, @Speed, @SpeedUnit, @BaseCallsign, @DxAreas, @HeardFrom) " +
         "on conflict (program, spot_key) do update set callsign = excluded.callsign, frequency_khz = excluded.frequency_khz, " +
         "spot_time = excluded.spot_time, feeds = excluded.feeds, spotters = excluded.spotters, band = excluded.band, " +
         "mode = excluded.mode, mode_source = excluded.mode_source, mode_category = excluded.mode_category, " +
@@ -37,6 +38,7 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         "operator_name = excluded.operator_name, operator_city = excluded.operator_city, " +
         "operator_region = excluded.operator_region, operator_locator = excluded.operator_locator, " +
         "skimmers = excluded.skimmers, speed = excluded.speed, speed_unit = excluded.speed_unit, base_callsign = excluded.base_callsign, " +
+        "dx_areas = excluded.dx_areas, heard_from = excluded.heard_from, " +
         // F172: no answer (the member list not read yet, right after a start) keeps the archive's.
         "hamqso = coalesce(excluded.hamqso, dx_spots.hamqso), " +
         // A newer spot of the same row is one more spot of the activation (xOTA; a DX key has the time in it).
@@ -69,11 +71,20 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         "operator_region as OperatorRegion, operator_locator as OperatorLocator, hamqso, " +
         "skimmers::text as Skimmers, speed, speed_unit as SpeedUnit from dx_spots";
 
-    /// <summary>Program, bands and modes of a <see cref="SpotFilter"/>; "other" is a null band or mode.</summary>
+    /// <summary>
+    /// A <see cref="SpotFilter"/>, applied before the limit (B633); "other" is a null band or mode. A row saved before
+    /// the areas existed has none (null) and passes: the app filters it, as it did before.
+    /// </summary>
     private const string Where =
         " where program = @Program" +
         " and (@AnyBand or band = any(@Bands) or (@OtherBand and band is null))" +
-        " and (@AnyMode or mode_category = any(@Modes) or (@OtherMode and mode_category is null))";
+        " and (@AnyMode or mode_category = any(@Modes) or (@OtherMode and mode_category is null))" +
+        " and (@DxContinent::text is null or dx_areas is null or @DxContinent = any(dx_areas))" +
+        " and (cardinality(@Dxcc::text[]) = 0 or dx_areas is null or dx_areas && @Dxcc)" +
+        " and (cardinality(@DxccExcluded::text[]) = 0 or dx_areas is null or not dx_areas && @DxccExcluded)" +
+        " and (@HeardFrom::text is null or heard_from is null or @HeardFrom = any(heard_from))" +
+        " and (@MinWpm::integer is null or speed is null or speed_unit is distinct from 'WPM'" +
+        " or (speed >= @MinWpm and (@MaxWpm::integer is null or speed <= @MaxWpm)))";
 
     /// <summary>Creates the table and indexes when missing, upgrades an older one (Postgres/Schema.sql).</summary>
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken)
@@ -134,8 +145,10 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
             "where d.program = k.program and d.spot_time < k.before", args, cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
+    internal const string LatestSql = $"{Select}{Where} order by spot_time desc, seq desc limit @Limit";
+
     public Task<SpotPage> LatestAsync(SpotFilter filter, int limit, CancellationToken cancellationToken) =>
-        PageAsync($"{Select}{Where} order by spot_time desc, seq desc limit @Limit", filter, limit, 0, cancellationToken);
+        PageAsync(LatestSql, filter, limit, 0, cancellationToken);
 
     public Task<SpotPage> ChangedSinceAsync(SpotFilter filter, long sinceSeq, int limit, CancellationToken cancellationToken) =>
         PageAsync($"{Select}{Where} and seq > @Since order by seq limit @Limit", filter, limit, sinceSeq, cancellationToken);
@@ -192,9 +205,20 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
     private async Task<SpotPage> PageAsync(string sql, SpotFilter filter, int limit, long since, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
+        var args = PageArgs(filter, limit, since);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
+        var seq = await connection.ExecuteScalarAsync<long>(new CommandDefinition("select coalesce(max(seq), 0) from dx_spots", transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<SpotRow>(new CommandDefinition(sql, args, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new SpotPage(seq, false, [.. rows.Select(r => r.ToSpot())]);
+    }
+
+    internal static object PageArgs(SpotFilter filter, int limit, long since)
+    {
         var bands = filter.Bands.Where(b => b != SpotTopics.Other).ToArray();
         var modes = filter.Modes.Where(m => m != SpotTopics.Other).ToArray();
-        var args = new
+        return new
         {
             Program = SpotJson.Name(filter.Program),
             AnyBand = filter.Bands.Count == 0,
@@ -203,15 +227,15 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
             AnyMode = filter.Modes.Count == 0,
             Modes = modes,
             OtherMode = filter.Modes.Contains(SpotTopics.Other),
+            filter.DxContinent,
+            Dxcc = filter.Dxcc.Select(CtyArea.DxccCode).ToArray(),
+            DxccExcluded = filter.DxccExcluded.Select(CtyArea.DxccCode).ToArray(),
+            filter.HeardFrom,
+            MinWpm = filter.Wpm?.Min,
+            MaxWpm = filter.Wpm?.Max,
             Limit = limit,
             Since = since,
         };
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
-        var seq = await connection.ExecuteScalarAsync<long>(new CommandDefinition("select coalesce(max(seq), 0) from dx_spots", transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        var rows = await connection.QueryAsync<SpotRow>(new CommandDefinition(sql, args, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new SpotPage(seq, false, [.. rows.Select(r => r.ToSpot())]);
     }
 
     /// <summary>What a save returns: the new seq and the spot count of the row.</summary>

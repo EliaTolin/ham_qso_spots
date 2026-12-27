@@ -76,7 +76,7 @@ alter table dx_spots add column if not exists base_callsign text;
 create index if not exists dx_spots_base_callsign on dx_spots (base_callsign text_pattern_ops, spot_time desc);
 
 -- B633 (27/12/2026): where the station is and where it was heard from, as codes ("EU", "Z15", "D248"), for the
--- filters of GET /v1/spots. Written at every save; rows saved before stay null and pass every filter (no backfill:
--- the app filters them, and they leave the archive within 7 days).
+-- filters of GET /v1/spots. Written at every save; rows saved before are null and pass every filter until
+-- SpotAreasBackfillWorker fills them, once, after the start.
 alter table dx_spots add column if not exists dx_areas text[];
 alter table dx_spots add column if not exists heard_from text[];

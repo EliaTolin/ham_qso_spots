@@ -132,6 +132,37 @@ public sealed class WorkerTests : IDisposable
         await worker.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    /// <summary>B633: batch after batch, again after an error, once more from the top for the rows skipped, then it ends.</summary>
+    [Fact]
+    public async Task The_areas_of_older_spots_are_filled_in_batches_until_none_is_left()
+    {
+        // A batch, an error, the rest; the second round finds one row a save was holding; the third nothing.
+        var archive = new OldSpots([(500, 401L), null, (400, 1L), (0, null), (1, 700L), (0, null), (0, null)]);
+        using var worker = new SpotAreasBackfillWorker(archive, time, NullLogger<SpotAreasBackfillWorker>.Instance);
+
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        for (var wait = 1; wait <= 6; wait++)
+        {
+            await WaitFor(() => time.Timers == wait);
+            time.Advance(wait == 2 ? TimeSpan.FromMinutes(1) : TimeSpan.FromMilliseconds(100));
+        }
+        await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal([long.MaxValue, 401, 401, 1, long.MaxValue, 700, long.MaxValue], archive.Asked);
+    }
+
+    /// <summary>What each batch answers; null is an error.</summary>
+    private sealed class OldSpots((int, long?)?[] answers) : ISpotAreasBackfill
+    {
+        public List<long> Asked { get; } = [];
+
+        public Task<(int Filled, long? LowestSeq)> FillAreasAsync(long beforeSeq, int limit, CancellationToken cancellationToken)
+        {
+            Asked.Add(beforeSeq);
+            return Task.FromResult(answers[Asked.Count - 1] ?? throw new InvalidOperationException("Postgres down"));
+        }
+    }
+
     private sealed class FailsOnce : IAlertNotifier
     {
         private int calls;

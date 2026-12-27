@@ -157,7 +157,7 @@ What comes back:
 - **Without `since_seq`**: the newest spots of the filter by `spot_time`, at most `limit`, newest first; `full: true`.
 - **With `since_seq`**: the spots of the filter saved after it, oldest seq first; `full: false`. If they are more than `limit`, the answer is the current list instead (as without `since_seq`), with `full: true`.
 
-Every filter is applied **before** the limit (B633): the answer is the newest 200 spots that pass. A continent, a zone and an entity are those of the app's cty.csv (`CtyArea`, shared cases `spotter_area_cases.json`), exceptions of single callsigns included, so `dxcc` can differ from the `dxcc` field of the spot (prefixes only). A spot saved before 27/12/2026's version has no areas and passes every one of these filters: **a client always applies its own filters too**, also because the MQTT news are not filtered and a server older than B633 ignores these parameters.
+Every filter is applied **before** the limit (B633): the answer is the newest 200 spots that pass. A continent, a zone and an entity are those of the app's cty.csv (`CtyArea`, shared cases `spotter_area_cases.json`), exceptions of single callsigns included, so `dxcc` can differ from the `dxcc` field of the spot (prefixes only). A spot saved before 27/12/2026's version has no areas and passes every one of these filters until the server fills them, in the minutes after its start: **a client always applies its own filters too**, also because the MQTT news are not filtered and a server older than B633 ignores these parameters.
 
 No compression is used.
 

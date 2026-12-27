@@ -149,7 +149,6 @@ Authorization: Bearer <access_token>
 | `dxcc` | no | B633: only these DXCC entities (ADIF numbers). Repeat it or separate with commas |
 | `dxcc_not` | no | B633: every DXCC entity but these |
 | `heard_from` | no | B633: at least one spotter or skimmer is there: a continent (`EU`, not `AN`), a CQ zone (`Z15`) or a DXCC entity (`D248`) |
-| `wpm` | no | B633: the CW speed of an RBN spot, ends included: `15-25`, or `40-` for 40 and faster. A spot without a speed in WPM passes |
 | `limit` | no | A whole number; default and maximum 200 (above 200 counts as 200, 0 as 1); a negative or non-numeric value is a `400` |
 | `since_seq` | no | The highest seq the client has applied |
 

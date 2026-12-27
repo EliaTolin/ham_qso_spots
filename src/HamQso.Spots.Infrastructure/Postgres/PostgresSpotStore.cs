@@ -82,9 +82,7 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         " and (@DxContinent::text is null or dx_areas is null or @DxContinent = any(dx_areas))" +
         " and (cardinality(@Dxcc::text[]) = 0 or dx_areas is null or dx_areas && @Dxcc)" +
         " and (cardinality(@DxccExcluded::text[]) = 0 or dx_areas is null or not dx_areas && @DxccExcluded)" +
-        " and (@HeardFrom::text is null or heard_from is null or @HeardFrom = any(heard_from))" +
-        " and (@MinWpm::integer is null or speed is null or speed_unit is distinct from 'WPM'" +
-        " or (speed >= @MinWpm and (@MaxWpm::integer is null or speed <= @MaxWpm)))";
+        " and (@HeardFrom::text is null or heard_from is null or @HeardFrom = any(heard_from))";
 
     /// <summary>Creates the table and indexes when missing, upgrades an older one (Postgres/Schema.sql).</summary>
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken)
@@ -231,8 +229,6 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
             Dxcc = filter.Dxcc.Select(CtyArea.DxccCode).ToArray(),
             DxccExcluded = filter.DxccExcluded.Select(CtyArea.DxccCode).ToArray(),
             filter.HeardFrom,
-            MinWpm = filter.Wpm?.Min,
-            MaxWpm = filter.Wpm?.Max,
             Limit = limit,
             Since = since,
         };

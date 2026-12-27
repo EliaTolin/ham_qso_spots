@@ -2,7 +2,6 @@ using Dapper;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Application.Reading;
 using HamQso.Spots.Domain.Radio;
-using HamQso.Spots.Domain.Rbn;
 using HamQso.Spots.Domain.Spots;
 using HamQso.Spots.Infrastructure.Postgres;
 using Npgsql;
@@ -119,23 +118,6 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_speed_counts_only_for_the_spots_that_have_one_in_WPM()
-    {
-        Spot Rbn(string call, int? speed, string? unit) => Heard(call, "IK2ABC-#") with
-        {
-            Program = SpotProgram.Rbn,
-            Speed = speed,
-            SpeedUnit = unit,
-            Skimmers = [new SkimmerHeard("IK2ABC", 20, "EU")],
-        };
-        await store.SaveAsync([Rbn("SLOW", 14, "WPM"), Rbn("LOW", 15, "WPM"), Rbn("HIGH", 25, "WPM"), Rbn("FAST", 60, "WPM"), Rbn("RTTY", 45, "BPS"), Rbn("NONE", null, null)], TestContext.Current.CancellationToken);
-        var rbn = Any with { Program = SpotProgram.Rbn };
-
-        Assert.Equal(["HIGH", "LOW", "NONE", "RTTY"], (await Calls(rbn with { Wpm = new SpeedRange(15, 25) })).Order(StringComparer.Ordinal));
-        Assert.Equal(["FAST", "NONE", "RTTY"], (await Calls(rbn with { Wpm = new SpeedRange(40, null) })).Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
     public async Task A_spot_saved_before_the_areas_existed_is_left_to_the_app()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -148,7 +130,7 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
 
     /// <summary>The worst case: 200,000 spots in 7 days and a filter nothing passes, so that every DX row is read.</summary>
     [Fact]
-    public async Task A_filter_that_finds_nothing_reads_the_archive_without_sorting_or_storing_it()
+    public async Task A_filter_that_finds_nothing_reads_the_archive_without_temporary_files()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -170,9 +152,12 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
         }
 
         await Plan("no filter", Any);
-        await Plan("spotters", Any with { HeardFrom = "EU" });
+        var common = await Plan("spotters", Any with { HeardFrom = "EU" });
         var nothing = await Plan("nothing passes", Any with { DxContinent = "AS", HeardFrom = "AF", Dxcc = [339], DxccExcluded = [1] });
 
+        // A filter many spots pass stops at the newest 200: it walks an index by time, never the whole table.
+        Assert.Contains("Index Scan", common, StringComparison.Ordinal);
+        Assert.DoesNotContain("Seq Scan", common, StringComparison.Ordinal);
         Assert.DoesNotContain("Disk", nothing, StringComparison.Ordinal);
         Assert.Contains("rows=0", nothing, StringComparison.Ordinal);
     }

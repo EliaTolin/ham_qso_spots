@@ -38,14 +38,12 @@ public class SpotQueryParserTests
     [Fact]
     public void B633_the_filters_of_the_DX_list_are_read()
     {
-        var q = Parse("?program=dx&dx_continent=AS&dxcc=339,318&dxcc_not=291&heard_from=Z15&wpm=15-25", out var error)!;
+        var q = Parse("?program=dx&dx_continent=AS&dxcc=339,318&dxcc_not=291&heard_from=Z15", out var error)!;
 
         Assert.Null(error);
         Assert.Equal(("AS", "Z15"), (q.Filter.DxContinent, q.Filter.HeardFrom));
         Assert.Equal([339, 318], q.Filter.Dxcc);
         Assert.Equal([291], q.Filter.DxccExcluded);
-        Assert.Equal(new Application.Ports.SpeedRange(15, 25), q.Filter.Wpm);
-        Assert.Equal(new Application.Ports.SpeedRange(40, null), Parse("?program=rbn&wpm=40-", out _)!.Filter.Wpm);
     }
 
     [Fact]
@@ -53,7 +51,7 @@ public class SpotQueryParserTests
     {
         var filter = Parse("?program=dx&band=20m", out _)!.Filter;
 
-        Assert.Equal((null, 0, 0, null, null), (filter.DxContinent, filter.Dxcc.Count, filter.DxccExcluded.Count, filter.HeardFrom, filter.Wpm));
+        Assert.Equal((null, 0, 0, null), (filter.DxContinent, filter.Dxcc.Count, filter.DxccExcluded.Count, filter.HeardFrom));
     }
 
     [Theory]
@@ -62,8 +60,6 @@ public class SpotQueryParserTests
     [InlineData("dxcc_not=0")]
     [InlineData("heard_from=Z41")]
     [InlineData("heard_from=AN")]
-    [InlineData("wpm=25-15")]
-    [InlineData("wpm=fast")]
     public void B633_a_wrong_filter_is_refused(string parameter)
     {
         Assert.Null(Parse($"?program=dx&{parameter}", out var error));

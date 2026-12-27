@@ -96,19 +96,12 @@ public static partial class SpotQueryParser
             error = "heard_from must be a continent (EU), a CQ zone (Z15) or a DXCC entity (D248)";
             return null;
         }
-        var wpm = Speed(NullIfEmpty(query("wpm")), out var badSpeed);
-        if (badSpeed)
-        {
-            error = "wpm must be a range (15-25) or a lowest speed (40-)";
-            return null;
-        }
         var filter = new SpotFilter(program, bands, modes)
         {
             DxContinent = continent,
             Dxcc = dxcc,
             DxccExcluded = excluded,
             HeardFrom = heardFrom,
-            Wpm = wpm,
         };
         return new SpotQuery(filter, limit, since);
     }
@@ -165,31 +158,12 @@ public static partial class SpotQueryParser
         return texts.All(t => Entity().IsMatch(t)) ? [.. texts.Select(t => int.Parse(t, CultureInfo.InvariantCulture))] : null;
     }
 
-    /// <summary>"15-25", or "40-" for 40 and faster.</summary>
-    private static SpeedRange? Speed(string? text, out bool bad)
-    {
-        bad = false;
-        if (text is null) return null;
-        var match = Range().Match(text);
-        if (match.Success)
-        {
-            var min = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-            int? max = match.Groups[2].Length == 0 ? null : int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
-            if (max is null || max >= min) return new SpeedRange(min, max);
-        }
-        bad = true;
-        return null;
-    }
-
     [GeneratedRegex("^[1-9][0-9]{0,2}$")]
     private static partial Regex Entity();
 
     /// <summary>As SpotterArea.encode of the app and alerts.spotter_area of the backend.</summary>
     [GeneratedRegex("^(AF|AS|EU|NA|OC|SA|Z([1-9]|[1-3][0-9]|40)|D[1-9][0-9]{0,2})$")]
     private static partial Regex Area();
-
-    [GeneratedRegex("^([0-9]{1,3})-([0-9]{0,3})$")]
-    private static partial Regex Range();
 
     /// <summary>Repeated and comma separated values: band=20m&amp;band=40m or band=20m,40m.</summary>
     private static string[] Values(StringValues values) =>

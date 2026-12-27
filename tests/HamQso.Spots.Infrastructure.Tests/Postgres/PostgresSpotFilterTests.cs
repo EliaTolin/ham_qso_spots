@@ -164,6 +164,31 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
         Assert.All(await Rows(), r => Assert.NotNull(r.DxAreas));
     }
 
+    /// <summary>Schema.sql, run at the same start, takes a share lock (create index) and then an exclusive one (alter table): the fill waits for it holding nothing.</summary>
+    [Fact]
+    public async Task Filling_does_not_deadlock_with_the_schema_script()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await store.SaveAsync([Heard("JA1ABC", "IK2ABC")], ct);
+        await ForgetAreas();
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var schema = await connection.BeginTransactionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("create index if not exists dx_spots_seq_idx on dx_spots (seq)", transaction: schema, cancellationToken: ct));
+
+        var fill = store.FillAreasAsync(long.MaxValue, 100, ct);
+        await using var watch = await dataSource.OpenConnectionAsync(ct);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!await watch.ExecuteScalarAsync<bool>(new CommandDefinition("select exists (select 1 from pg_locks where not granted)", cancellationToken: ct)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the fill never waited for the schema");
+            await Task.Delay(20, ct);
+        }
+        await connection.ExecuteAsync(new CommandDefinition("alter table dx_spots add column if not exists dx_areas text[]", transaction: schema, cancellationToken: ct));
+        await schema.CommitAsync(ct);
+
+        Assert.Equal(1, (await fill).Filled);
+    }
+
     private async Task ForgetAreas()
     {
         await using var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);

@@ -151,6 +151,8 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // The lock of the update, taken before the select's weaker one: raising it halfway could deadlock with Schema.sql at a start.
+        await connection.ExecuteAsync(new CommandDefinition("lock table dx_spots in row exclusive mode", transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         var old = (await connection.QueryAsync<SpotRow>(new CommandDefinition(
             $"{Select} where seq < @Before and (dx_areas is null or heard_from is null) order by seq desc limit @Limit for update skip locked",
             new { Before = beforeSeq, Limit = limit }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList();

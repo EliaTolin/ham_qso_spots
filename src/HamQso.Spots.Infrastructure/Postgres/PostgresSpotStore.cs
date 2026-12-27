@@ -13,7 +13,7 @@ namespace HamQso.Spots.Infrastructure.Postgres;
 /// batch at a time (IngestSpots), so a reader never sees a seq whose earlier
 /// seqs are not committed yet. Saves tell /health ("archive").
 /// </summary>
-public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth health) : ISpotStore, ISpotReader, ISpotArchiveSchema
+public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth health) : ISpotStore, ISpotReader, ISpotArchiveSchema, ISpotAreasBackfill
 {
     /// <summary>Name of the archive in /health.</summary>
     public const string HealthName = "archive";
@@ -73,7 +73,7 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
 
     /// <summary>
     /// A <see cref="SpotFilter"/>, applied before the limit (B633); "other" is a null band or mode. A row saved before
-    /// the areas existed has none (null) and passes: the app filters it, as it did before.
+    /// the areas existed has none (null) and passes until <see cref="FillAreasAsync"/> gets to it: the app filters it.
     /// </summary>
     private const string Where =
         " where program = @Program" +
@@ -141,6 +141,35 @@ public sealed class PostgresSpotStore(NpgsqlDataSource dataSource, ISourceHealth
         return await connection.ExecuteAsync(new CommandDefinition(
             "delete from dx_spots d using unnest(@Programs::text[], @Befores::timestamptz[]) as k(program, before) " +
             "where d.program = k.program and d.spot_time < k.before", args, cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The seq stays the same: nothing changed for the apps, so nothing is sent again. The rows are locked while their
+    /// areas are worked out, and the ones a save holds are skipped, never waited for: no deadlock with a save.
+    /// </summary>
+    public async Task<(int Filled, long? LowestSeq)> FillAreasAsync(long beforeSeq, int limit, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // The lock of the update, taken before the select's weaker one: raising it halfway could deadlock with Schema.sql at a start.
+        await connection.ExecuteAsync(new CommandDefinition("lock table dx_spots in row exclusive mode", transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        var old = (await connection.QueryAsync<SpotRow>(new CommandDefinition(
+            $"{Select} where seq < @Before and (dx_areas is null or heard_from is null) order by seq desc limit @Limit for update skip locked",
+            new { Before = beforeSeq, Limit = limit }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList();
+        if (old.Count == 0) return (0, null);
+        var filled = old.Select(r => SpotRow.From(r.ToSpot())).ToArray();
+        // An array of arrays must be rectangular in Postgres: each one goes as text, joined by commas (no code has one).
+        await connection.ExecuteAsync(new CommandDefinition(
+            "update dx_spots d set dx_areas = string_to_array(k.dx_areas, ','), heard_from = string_to_array(k.heard_from, ',') " +
+            "from unnest(@Seqs, @DxAreas, @HeardFrom) as k(seq, dx_areas, heard_from) where d.seq = k.seq",
+            new
+            {
+                Seqs = old.Select(r => r.Seq!.Value).ToArray(),
+                DxAreas = filled.Select(r => string.Join(',', r.DxAreas!)).ToArray(),
+                HeardFrom = filled.Select(r => string.Join(',', r.HeardFrom!)).ToArray(),
+            }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return (old.Count, old[^1].Seq);
     }
 
     internal const string LatestSql = $"{Select}{Where} order by spot_time desc, seq desc limit @Limit";

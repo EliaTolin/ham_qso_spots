@@ -74,6 +74,127 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
         Assert.Equal(digital, await Calls(asia));
     }
 
+    /// <summary>
+    /// The same report on the archive of 27/12/2026 at 23:40: the rows saved before the areas existed passed every
+    /// filter and took the 200 places (200 spots, 0 or 1 of them Asian and heard in Europe).
+    /// </summary>
+    [Fact]
+    public async Task Rows_saved_before_the_areas_existed_do_not_take_the_places_of_the_ones_that_pass()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await store.SaveAsync(
+            [
+                .. Enumerable.Range(0, 5).Select(n => Heard($"JA1A{(char)('A' + n)}", "IK2ABC", minutesAgo: 600 + n)),
+                .. Enumerable.Range(0, 250).Select(n => Heard($"K1{(char)('A' + (n / 26))}{(char)('A' + (n % 26))}", "K1ABC", 60 + n, "USB", ModeCategory.Phone)),
+            ],
+            ct);
+        await ForgetAreas();
+        await store.SaveAsync([Heard("JA1XYZ", "IK2ABC"), Heard("DL1ABC", "IK2ABC")], ct);
+        var asia = Any with { Bands = ["17m", "15m", "12m"], DxContinent = "AS", HeardFrom = "EU" };
+
+        await FillAll();
+
+        var digital = await Calls(asia with { Modes = ["digital"] });
+        Assert.Equal(["JA1XYZ", "JA1AA", "JA1AB", "JA1AC", "JA1AD", "JA1AE"], digital);
+        Assert.Equal(digital, await Calls(asia with { Modes = ["digital", "phone"] }));
+        Assert.Equal(digital, await Calls(asia));
+    }
+
+    private async Task FillAll(int limit = 100)
+    {
+        for (long? before = long.MaxValue; before is not null;)
+            before = (await store.FillAreasAsync(before.Value, limit, TestContext.Current.CancellationToken)).LowestSeq;
+    }
+
+    private sealed record AreaRow
+    {
+        public long Seq { get; init; }
+
+        public string SpotKey { get; init; } = "";
+
+        public int SpotCount { get; init; }
+
+        public string[]? DxAreas { get; init; }
+
+        public string[]? HeardFrom { get; init; }
+    }
+
+    private async Task<AreaRow[]> Rows()
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        return [.. await connection.QueryAsync<AreaRow>("select seq, spot_key as SpotKey, spot_count as SpotCount, dx_areas as DxAreas, heard_from as HeardFrom from dx_spots order by seq")];
+    }
+
+    /// <summary>The filled areas are those of a save, whatever the program and with nothing known too; the seq is not touched, so no app gets the spot again.</summary>
+    [Fact]
+    public async Task Filling_writes_what_a_save_writes_and_leaves_the_seq()
+    {
+        var skimmed = Heard("DL1ABC", "K1ABC") with { Program = SpotProgram.Rbn, Skimmers = [new("K1ABC", 12, "NA"), new("Q1XYZ", 7, "EU")] };
+        await store.SaveAsync(
+            [Heard("JA1ABC", "IK2ABC"), Heard("DL1ABC", "K1ABC") with { Spotters = ["K1ABC", "IK2ABC"], Continent = "EU" }, Heard("Q1ABC", "Q1XYZ"), Heard("IK4XYZ", "DL1ABC") with { Spotters = [] }, skimmed],
+            TestContext.Current.CancellationToken);
+        var saved = await Rows();
+        await ForgetAreas();
+
+        await FillAll(limit: 2);
+
+        Assert.Equivalent(saved, await Rows(), strict: true);
+        Assert.Contains(saved, r => r.DxAreas is []);
+        Assert.Contains(saved, r => r.HeardFrom is []);
+        Assert.Equal((0, null), await store.FillAreasAsync(long.MaxValue, 2, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A save in progress holds its row: the fill goes on without waiting, and what the save wrote stays.</summary>
+    [Fact]
+    public async Task Filling_skips_the_rows_a_save_is_holding()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await store.SaveAsync([Heard("JA1ABC", "IK2ABC"), Heard("DL1ABC", "IK2ABC")], ct);
+        await ForgetAreas();
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var saving = await connection.BeginTransactionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("select 1 from dx_spots where callsign = 'JA1ABC' for update", transaction: saving, cancellationToken: ct));
+
+        var (filled, _) = await store.FillAreasAsync(long.MaxValue, 100, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        Assert.Equal(1, filled);
+        await saving.RollbackAsync(ct);
+        Assert.Null((await Rows())[0].DxAreas);
+        await FillAll();
+        Assert.All(await Rows(), r => Assert.NotNull(r.DxAreas));
+    }
+
+    /// <summary>Schema.sql, run at the same start, takes a share lock (create index) and then an exclusive one (alter table): the fill waits for it holding nothing.</summary>
+    [Fact]
+    public async Task Filling_does_not_deadlock_with_the_schema_script()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await store.SaveAsync([Heard("JA1ABC", "IK2ABC")], ct);
+        await ForgetAreas();
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var schema = await connection.BeginTransactionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("create index if not exists dx_spots_seq_idx on dx_spots (seq)", transaction: schema, cancellationToken: ct));
+
+        var fill = store.FillAreasAsync(long.MaxValue, 100, ct);
+        await using var watch = await dataSource.OpenConnectionAsync(ct);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!await watch.ExecuteScalarAsync<bool>(new CommandDefinition("select exists (select 1 from pg_locks where not granted)", cancellationToken: ct)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the fill never waited for the schema");
+            await Task.Delay(20, ct);
+        }
+        await connection.ExecuteAsync(new CommandDefinition("alter table dx_spots add column if not exists dx_areas text[]", transaction: schema, cancellationToken: ct));
+        await schema.CommitAsync(ct);
+
+        Assert.Equal(1, (await fill).Filled);
+    }
+
+    private async Task ForgetAreas()
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition("update dx_spots set dx_areas = null, heard_from = null", cancellationToken: TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task Each_filter_keeps_its_spots()
     {
@@ -122,8 +243,7 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         await store.SaveAsync([Heard("DL1ABC", "K1ABC")], ct);
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition("update dx_spots set dx_areas = null, heard_from = null", cancellationToken: ct));
+        await ForgetAreas();
 
         Assert.Equal(["DL1ABC"], await Calls(Any with { DxContinent = "AS", HeardFrom = "EU", Dxcc = [339], DxccExcluded = [230] }));
     }

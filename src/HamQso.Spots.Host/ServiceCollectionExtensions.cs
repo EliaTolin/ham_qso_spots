@@ -56,6 +56,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISpotStore>(sp => sp.GetRequiredService<PostgresSpotStore>());
         services.AddSingleton<ISpotReader>(sp => sp.GetRequiredService<PostgresSpotStore>());
         services.AddSingleton<ISpotArchiveSchema>(sp => sp.GetRequiredService<PostgresSpotStore>());
+        services.AddSingleton<ISpotAreasBackfill>(sp => sp.GetRequiredService<PostgresSpotStore>());
         services.AddSingleton<GetSpots>();
         services.AddSingleton<GetSpotOnFrequency>();
         services.AddSingleton<SearchSpots>();
@@ -168,6 +169,7 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<IngestionWorker>();
         services.AddHostedService<AlertWorker>();
         services.AddHostedService<RetentionWorker>();
+        services.AddHostedService<SpotAreasBackfillWorker>();
         services.AddHealthChecks().AddCheck<SourcesHealthCheck>("sources");
         return services;
     }

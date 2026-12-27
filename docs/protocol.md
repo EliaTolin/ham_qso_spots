@@ -145,6 +145,10 @@ Authorization: Bearer <access_token>
 | `program` | yes | `dx`, `pota`, `sota`, `wwff`, `rbn` |
 | `band` | no | A band (`160m`, `80m`, `60m`, `40m`, `30m`, `20m`, `17m`, `15m`, `12m`, `10m`, `6m`, `4m`, `2m`, `70cm`, `23cm`) or `other` (no band). Repeat it or separate with commas. None = all |
 | `mode` | no | `cw`, `phone`, `digital` or `other` (unknown). Repeat it or separate with commas. None = all |
+| `dx_continent` | no | B633: the station is in this continent (`AF`, `AN`, `AS`, `EU`, `NA`, `OC`, `SA`) |
+| `dxcc` | no | B633: only these DXCC entities (ADIF numbers). Repeat it or separate with commas |
+| `dxcc_not` | no | B633: every DXCC entity but these |
+| `heard_from` | no | B633: at least one spotter or skimmer is there: a continent (`EU`, not `AN`), a CQ zone (`Z15`) or a DXCC entity (`D248`) |
 | `limit` | no | A whole number; default and maximum 200 (above 200 counts as 200, 0 as 1); a negative or non-numeric value is a `400` |
 | `since_seq` | no | The highest seq the client has applied |
 
@@ -152,6 +156,8 @@ What comes back:
 
 - **Without `since_seq`**: the newest spots of the filter by `spot_time`, at most `limit`, newest first; `full: true`.
 - **With `since_seq`**: the spots of the filter saved after it, oldest seq first; `full: false`. If they are more than `limit`, the answer is the current list instead (as without `since_seq`), with `full: true`.
+
+Every filter is applied **before** the limit (B633): the answer is the newest 200 spots that pass. A continent, a zone and an entity are those of the app's cty.csv (`CtyArea`, shared cases `spotter_area_cases.json`), exceptions of single callsigns included, so `dxcc` can differ from the `dxcc` field of the spot (prefixes only). A spot saved before 27/12/2026's version has no areas and passes every one of these filters: **a client always applies its own filters too**, also because the MQTT news are not filtered and a server older than B633 ignores these parameters.
 
 No compression is used.
 

@@ -80,16 +80,16 @@ public class GetSpotsTests
     [InlineData(SpotProgram.Rbn)]
     public async Task A_station_spotted_again_on_its_kHz_takes_one_place(SpotProgram program)
     {
-        // Every station three times, on kHz that round to the same one.
+        // Every station three times in a row, on kHz that round to the same one.
         var reader = new FakeReader(Enumerable.Range(1, 900).Select(i =>
-            Spot(i) with { Program = program, Callsign = $"K{i % 300}AA", FrequencyKhz = 14025 + (i % 3 / 10.0) }));
+            Spot(i) with { Program = program, Callsign = $"K{(i - 1) / 3}AA", FrequencyKhz = 14025 + (i % 3 / 10.0) }));
 
         var page = await Get(reader);
 
         Assert.Equal(200, page.Spots.Count);
         Assert.Equal(200, page.Spots.Select(s => s.Callsign).Distinct().Count());
         // The newest of each, newest first.
-        Assert.Equal(Enumerable.Range(701, 200).Reverse().Select(i => (long)i), page.Spots.Select(s => s.Seq!.Value));
+        Assert.Equal(Enumerable.Range(0, 200).Select(i => 900L - (3 * i)), page.Spots.Select(s => s.Seq!.Value));
     }
 
     [Fact]

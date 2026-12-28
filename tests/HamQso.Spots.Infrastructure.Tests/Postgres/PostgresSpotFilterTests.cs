@@ -212,6 +212,32 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
         Assert.Equal(4, (await Calls(Any)).Length);
     }
 
+    /// <summary>
+    /// B648 (28/12/2026): "Tutte mostra 185 spot, dopodiché ho selezionato telegrafia, fonia e digitali e mi mostra 172
+    /// di 176, mi aspetto che il totale sia presente sempre": every choice fills its 200 places.
+    /// </summary>
+    [Fact]
+    public async Task The_total_is_the_same_with_every_choice_of_modes()
+    {
+        // Every minute a spot of each mode; the same 20 stations for an hour in CW, for 40 minutes in FT8, for 30 in USB.
+        await using (var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                insert into dx_spots (program, spot_key, callsign, frequency_khz, spot_time, feeds, spotters, band, mode, mode_category)
+                select 'dx', c.category || n, 'K' || n % 20 || c.category || n / c.minutes, 21074, @Now - make_interval(mins => n), '{DXFun}', '{IK2ABC}', '15m', c.mode, c.category
+                from generate_series(0, 899) n, (values ('cw', 'CW', 60), ('digital', 'FT8', 40), ('phone', 'USB', 30)) c (category, mode, minutes);
+                """, new { Now = Now.UtcDateTime }, cancellationToken: TestContext.Current.CancellationToken));
+        }
+
+        foreach (var modes in new string[][] { [], ["cw"], ["cw", "phone"], ["cw", "phone", "digital"], ["digital"] })
+        {
+            var calls = await Calls(Any with { Modes = modes });
+            Assert.Equal(200, calls.Distinct().Count());
+            Assert.Equal(200, calls.Length);
+        }
+    }
+
     [Fact]
     public async Task What_changed_since_a_seq_follows_the_filters_too()
     {
@@ -263,19 +289,21 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
             """, new { Now = Now.UtcDateTime }, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition("vacuum analyze dx_spots", cancellationToken: ct));
 
-        async Task<string> Plan(string name, SpotFilter filter)
+        async Task<string> Plan(string name, SpotFilter filter, int limit = 2 * GetSpots.MaxLimit)
         {
             var text = string.Join('\n', await connection.QueryAsync<string>(new CommandDefinition(
-                "explain (analyze, buffers) " + PostgresSpotStore.LatestSql, PostgresSpotStore.PageArgs(filter, GetSpots.MaxLimit, 0), cancellationToken: ct)));
+                "explain (analyze, buffers) " + PostgresSpotStore.LatestSql, PostgresSpotStore.PageArgs(filter, limit, 0), cancellationToken: ct)));
             TestContext.Current.TestOutputHelper?.WriteLine($"### {name}\n{text}\n");
             return text;
         }
 
+        // B648: the longest read of a list full of repeats.
+        await Plan("no filter, most spots read", Any, GetSpots.MaxRead);
         await Plan("no filter", Any);
         var common = await Plan("spotters", Any with { HeardFrom = "EU" });
         var nothing = await Plan("nothing passes", Any with { DxContinent = "AS", HeardFrom = "AF", Dxcc = [339], DxccExcluded = [1] });
 
-        // A filter many spots pass stops at the newest 200: it walks an index by time, never the whole table.
+        // A filter many spots pass stops at the newest ones: it walks an index by time, never the whole table.
         Assert.Contains("Index Scan", common, StringComparison.Ordinal);
         Assert.DoesNotContain("Seq Scan", common, StringComparison.Ordinal);
         Assert.DoesNotContain("Disk", nothing, StringComparison.Ordinal);

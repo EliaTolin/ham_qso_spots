@@ -32,7 +32,6 @@ public class GetSpotsTests
         Assert.True(page.Full);
         Assert.Equal(200, page.Spots.Count);
         Assert.Equal(500, page.Seq);
-        Assert.Equal(GetSpots.MaxLimit, reader.LastLimit);
     }
 
     [Fact]
@@ -70,6 +69,56 @@ public class GetSpotsTests
         var page = await Get(reader, limit: asked);
 
         Assert.Equal(used, page.Spots.Count);
+    }
+
+    /// <summary>
+    /// B648 (28/12/2026): "Tutte mostra 185 spot, con telegrafia, fonia e digitali 176": the 200 places also held
+    /// stations spotted again on the same kHz, which the app shows once, more or fewer with every filter.
+    /// </summary>
+    [Theory]
+    [InlineData(SpotProgram.Dx)]
+    [InlineData(SpotProgram.Rbn)]
+    public async Task A_station_spotted_again_on_its_kHz_takes_one_place(SpotProgram program)
+    {
+        // Every station three times, on kHz that round to the same one.
+        var reader = new FakeReader(Enumerable.Range(1, 900).Select(i =>
+            Spot(i) with { Program = program, Callsign = $"K{i % 300}AA", FrequencyKhz = 14025 + (i % 3 / 10.0) }));
+
+        var page = await Get(reader);
+
+        Assert.Equal(200, page.Spots.Count);
+        Assert.Equal(200, page.Spots.Select(s => s.Callsign).Distinct().Count());
+        // The newest of each, newest first.
+        Assert.Equal(Enumerable.Range(701, 200).Reverse().Select(i => (long)i), page.Spots.Select(s => s.Seq!.Value));
+    }
+
+    [Fact]
+    public async Task Many_repeats_are_read_through_up_to_a_limit()
+    {
+        // One station spotted 700 times, then 300 others behind it.
+        var reader = new FakeReader(Enumerable.Range(1, 1000).Select(i => i > 300 ? Spot(i) with { Callsign = "K1AW" } : Spot(i)));
+        Assert.Equal(200, (await Get(reader)).Spots.Count);
+
+        var stuck = new FakeReader(Enumerable.Range(1, 9000).Select(i => Spot(i) with { Callsign = "K1AW" }));
+        Assert.Single((await Get(stuck)).Spots);
+        Assert.Equal(GetSpots.MaxRead, stuck.LastLimit);
+    }
+
+    [Fact]
+    public async Task The_same_station_on_another_kHz_is_another_spot()
+    {
+        var reader = new FakeReader([Spot(1), Spot(2) with { Callsign = "K1AA", FrequencyKhz = 14026 }]);
+
+        Assert.Equal(2, (await Get(reader)).Spots.Count);
+    }
+
+    [Fact]
+    public async Task An_xOTA_list_is_read_once_as_it_is()
+    {
+        var reader = new FakeReader(Enumerable.Range(1, 500).Select(i => Spot(i) with { Program = SpotProgram.Pota, Callsign = "K1AA" }));
+
+        Assert.Equal(200, (await Get(reader)).Spots.Count);
+        Assert.Equal(GetSpots.MaxLimit, reader.LastLimit);
     }
 
     private sealed class FakeReader(IEnumerable<Spot> spots) : ISpotReader

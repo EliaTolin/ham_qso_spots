@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds src/HamQso.Spots.Domain/Data/dxcc_centers.json (DXCC -> centre of the
 entity, the lat/lon of the app's cty.csv, east positive) from the site's
-data/dxcc.json, the same file build_dxcc_prefixes.mjs of the backend reads.
+data/dxcc.json.
 F71: the position of a skimmer that is not in the RBN node list.
 
   python3 scripts/build_dxcc_centers.py [path/to/ham_qso_website/data/dxcc.json]

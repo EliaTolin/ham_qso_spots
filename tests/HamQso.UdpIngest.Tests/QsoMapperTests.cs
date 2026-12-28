@@ -24,6 +24,30 @@ public class QsoMapperTests
         Assert.Equal("IU0AAA", (string?)q["station_callsign"]);
     }
 
+    [Theory]
+    [InlineData("3Y0K", null, "24")] // Bouvet, not the Antarctica of 3Y (B644)
+    [InlineData("3Y0K", "13", "13")] // what the program says wins
+    [InlineData("3Y0K", "0", "0")] // ADIF: no entity
+    [InlineData("3Y0K/MM", null, null)] // on the sea: no entity
+    public void The_entity_is_the_one_of_the_program_or_of_the_callsign(string call, string? sent, string? expected)
+    {
+        var adif = Adif(("CALL", call));
+        if (sent is not null) adif["DXCC"] = sent;
+
+        Assert.Equal(expected, (string?)QsoMapper.ToQso(adif)!["dxcc"]);
+    }
+
+    [Theory]
+    [InlineData(null, "4")]
+    [InlineData("5", "5")]
+    public void Without_an_entity_the_zone_is_the_one_of_the_callsign_unless_the_program_sends_it(string? sent, string expected)
+    {
+        var adif = Adif(("CALL", "VE3ABC"));
+        if (sent is not null) adif["CQZ"] = sent;
+
+        Assert.Equal(expected, (string?)QsoMapper.ToQso(adif)!["cq_zone"]);
+    }
+
     [Fact]
     public void An_end_before_the_start_without_its_date_is_the_next_day()
     {

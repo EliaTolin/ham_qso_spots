@@ -158,8 +158,7 @@ Nothing else changes: merging, archive, publishing, alerts and health work for e
 | F71 fixtures `rbn_skimmers_v1.json`, `rbn_sse_v2.txt` (`Host.Tests/Fixtures`) | plan F71, section 3 | `ham_qso_supabase` (skimmers), `ham_qso_flutter` (SSE): identical copies |
 | F346 fixture `psk_sse_v1.txt` (`Host.Tests/Fixtures`) | [protocol.md](protocol.md) | `ham_qso_flutter/test/fixtures/`: identical copy |
 | DXCC centres `Domain/Data/dxcc_centers.json` | `scripts/build_dxcc_centers.py` from `ham_qso_website/data/dxcc.json` | the app's `cty.csv` |
-| DXCC prefixes | `src/HamQso.Spots.Domain/Data/dxcc_prefixes.json` | `ham_qso_supabase/supabase/functions/_shared/data/` |
-| B633 areas of a callsign `src/HamQso.Spots.Domain/Data/cty_areas.json` | `scripts/build_cty_areas.py`, from the migration of `private.cty_areas` written by `ham_qso_supabase/scripts/build_cty_areas.mjs` | the app's `cty.csv`: when it changes, run both scripts |
+| Areas of a callsign (B633, B644: DXCC entity, continent, CQ zone) `src/HamQso.Spots.Domain/Data/cty_areas.json` | identical copy of `ham_qso_supabase/supabase/functions/_shared/data/cty_areas.json` (and `cty_LICENSE.txt`) | written by `ham_qso_supabase/scripts/build_cty_areas.mjs` from the app's `cty.csv` |
 | B633 cases of «Spottati da» | `tests/HamQso.Spots.Domain.Tests/Fixtures/spotter_area_cases.json` | `ham_qso_supabase/supabase/functions/_shared/`, `ham_qso_flutter/test/fixtures/` |
 | Alert payload | `Infrastructure/Alerts/AlertSpotPayload.cs` | `NormalizedSpot` in `ham_qso_supabase/.../match_alerts/types.ts`, parsed by `alert_spots/api/parse-spots.ts` |
 | Client protocol | [protocol.md](protocol.md) | the app (`ham_qso_flutter`) |

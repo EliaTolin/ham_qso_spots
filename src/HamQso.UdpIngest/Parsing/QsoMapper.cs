@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using HamQso.Spots.Domain.Callsigns;
 
 namespace HamQso.UdpIngest.Parsing;
 
@@ -36,6 +37,13 @@ internal static class QsoMapper
         if (Text(adif, "CALL") is null) return null;
         var qso = new JsonObject();
         foreach (var (field, key) in TextColumns) Put(qso, key, Text(adif, field));
+        // B644: the entity the program sends wins (0 too: none, on the sea). Many send none: then it comes from the
+        // callsign, with its CQ zone. The name of the country is the app's, from the number.
+        if (!qso.ContainsKey("dxcc") && CtyArea.Of(Text(adif, "CALL")) is { } area)
+        {
+            Put(qso, "dxcc", Number(area.Dxcc));
+            if (!qso.ContainsKey("cq_zone")) Put(qso, "cq_zone", Number(area.CqZone));
+        }
         // No STATION_CALLSIGN (some programs only write the operator): the operator is the station.
         Put(qso, "station_callsign", Text(adif, "STATION_CALLSIGN") ?? Text(adif, "OPERATOR"));
         var on = Time(Text(adif, "QSO_DATE"), Text(adif, "TIME_ON"));

@@ -33,6 +33,9 @@ public static class SpotJson
     /// <summary>{"spots": […]}: the answer of GET /v1/spots/search (F247), every spot as in the lists.</summary>
     public static string SerializeSearch(IReadOnlyList<Spot> spots) => JsonSerializer.Serialize(new SearchAnswer(spots), Options);
 
+    /// <summary>{"bands": {"20m": 57, …}}: the answer of GET /v1/spots/bands (B648).</summary>
+    public static string SerializeBands(IReadOnlyDictionary<string, int> bands) => JsonSerializer.Serialize(new BandsAnswer(bands), Options);
+
     /// <summary>The text of an enum value ("BandPlan" is "band_plan").</summary>
     public static string Name<T>(T value)
         where T : struct, Enum => Naming.ConvertName(value.ToString());
@@ -40,6 +43,8 @@ public static class SpotJson
     public static T Parse<T>(string name)
         where T : struct, Enum =>
         Enum.GetValues<T>().First(v => Name(v) == name);
+
+    private sealed record BandsAnswer(IReadOnlyDictionary<string, int> Bands);
 
     private sealed record SearchAnswer(IReadOnlyList<Spot> Spots);
 

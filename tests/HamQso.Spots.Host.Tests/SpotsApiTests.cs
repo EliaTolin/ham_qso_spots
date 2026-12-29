@@ -52,6 +52,28 @@ public sealed class SpotsApiTests : IDisposable
         Assert.Contains("band", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
+    /// <summary>B648: how many of the newest spots each band has, with the filters but the band.</summary>
+    [Fact]
+    public async Task The_counts_of_the_bands_follow_every_filter_but_the_band()
+    {
+        using var response = await Get("/bands?program=dx&band=40m&mode=cw");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("{\"bands\":{\"other\":1}}", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(host.Reader.LastFilter!.Bands);
+        Assert.Equal(["cw"], host.Reader.LastFilter.Modes);
+    }
+
+    [Theory]
+    [InlineData("/bands?program=dx", null, HttpStatusCode.Unauthorized)]
+    [InlineData("/bands?program=dx&mode=x", TestHost.ValidToken, HttpStatusCode.BadRequest)]
+    public async Task The_counts_check_the_user_and_the_query_like_the_list(string query, string? token, HttpStatusCode expected)
+    {
+        using var response = await Get(query, token);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task The_answer_is_not_compressed()
     {

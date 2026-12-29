@@ -123,11 +123,34 @@ public class GetSpotsTests
         Assert.Equal(GetSpots.MaxLimit, reader.LastLimit);
     }
 
+    /// <summary>
+    /// B648, Elia: "Scelta una banda, le altre tengono il loro numero vero": the counts are those of the list with every
+    /// band, whatever band is chosen, a repeated station once.
+    /// </summary>
+    [Fact]
+    public async Task The_counts_of_the_bands_are_those_of_the_list_with_every_band()
+    {
+        string?[] bands = ["20m", "40m", null];
+        var reader = new FakeReader(Enumerable.Range(1, 900).Select(i => Spot(i) with { Callsign = $"K{(i - 1) / 2}AA", Band = bands[(i - 1) / 2 % 3] }));
+        var list = (await Get(reader)).Spots;
+
+        var counts = await new GetSpots(reader).BandCountsAsync(Dx with { Bands = ["20m"], Modes = ["cw"] }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(200, counts.Values.Sum());
+        Assert.Equal(list.Count(s => s.Band == "20m"), counts["20m"]);
+        Assert.Equal(list.Count(s => s.Band == "40m"), counts["40m"]);
+        Assert.Equal(list.Count(s => s.Band is null), counts["other"]);
+        Assert.Empty(reader.LastFilter!.Bands);
+        Assert.Equal(["cw"], reader.LastFilter.Modes);
+    }
+
     private sealed class FakeReader(IEnumerable<Spot> spots) : ISpotReader
     {
         private readonly Spot[] all = [.. spots];
 
         public int LastLimit { get; private set; }
+
+        public SpotFilter? LastFilter { get; private set; }
 
         private long Seq => all.Length == 0 ? 0 : all.Max(s => s.Seq!.Value);
 
@@ -140,6 +163,7 @@ public class GetSpotsTests
         public Task<SpotPage> LatestAsync(SpotFilter filter, int limit, CancellationToken cancellationToken)
         {
             LastLimit = limit;
+            LastFilter = filter;
             return Task.FromResult(new SpotPage(Seq, true, [.. all.OrderByDescending(s => s.SpotTime).Take(limit)]));
         }
 

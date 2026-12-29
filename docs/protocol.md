@@ -38,7 +38,7 @@ Every spot, in REST answers and MQTT messages, is a JSON object with these field
 | `spotters` | string[] | yes (may be empty) | Who spotted it; an RBN skimmer ends with `-#` (`GM0UDL-#`) |
 | `mode` | string | yes | `CW`, `FT8`, `USB`… or `""` when unknown |
 | `band` | string | no | `160m` … `23cm`; missing outside the amateur bands |
-| `mode_source` | string | no | `reported` (by the source, the comment or a skimmer) or `band_plan` (guessed from the frequency); missing when `mode` is `""` |
+| `mode_source` | string | no | `reported` (by the source, the comment or a skimmer) or `band_plan` (guessed from the frequency); missing when `mode` is `""`. A `band_plan` mode `DIGI` says only the family (B648: data or RTTY): not a mode to log or to set on a radio |
 | `mode_category` | string | no | `cw`, `phone` or `digital`; missing when unknown |
 | `reference` | string | no | xOTA reference: `US-2907` (POTA), `HB/SO-023` (SOTA), `HBFF-0040` (WWFF) |
 | `reference_name` | string | no | Name of the park (POTA, WWFF) or of the summit (SOTA) |
@@ -169,6 +169,21 @@ A starting list (`?program=dx&limit=2`) gives `{"seq": 7941, "full": true, "spot
 |---|---|---|
 | `401` | No `Authorization: Bearer`, or the token is not a valid Supabase token of HamQSO or of a reader project (expired, forged, other project) | empty |
 | `400` | A parameter is wrong | `{"error": "unknown band '11m'"}` (says which one) |
+
+## REST: `GET /v1/spots/bands` (the bars of the bands)
+
+B648. How many spots each band has in the list of the same filter **with every band** (the newest 200 rows): an app that shows only some bands keeps the bars of the others with their real number. Same parameters and errors as `/v1/spots`; `band`, `limit` and `since_seq` change nothing.
+
+```
+GET https://spot.hamqso.app/v1/spots/bands?program=dx&mode=cw
+Authorization: Bearer <access_token>
+```
+
+```json
+{ "bands": { "20m": 57, "40m": 81, "other": 3 } }
+```
+
+A band without spots is missing; `other` is no band. The app asks it when a band is chosen or another filter changes, then once a minute while the list is on screen. A server older than this answers `404`: the app then counts on `/v1/spots` without `band`.
 
 ## REST: `GET /v1/spots/on-frequency` (who is on this frequency)
 
@@ -661,7 +676,7 @@ Attribution where shown: "ARRL LoTW", "eQSL.cc", "PSKReporter", "POTA".
 
 ## CORS
 
-The HTTP API (`/v1/spots`, `/v1/spots/on-frequency`, `/v1/spots/search`, `/v1/references/catalog`, `/v1/stations`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`, `/v1/psk`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
+The HTTP API (`/v1/spots`, `/v1/spots/bands`, `/v1/spots/on-frequency`, `/v1/spots/search`, `/v1/references/catalog`, `/v1/stations`, `/v1/dx/spots`, `/v1/proxy`, `/v1/rbn`, `/v1/psk`) answers browsers of the configured origins (`Cors:Origins`: in production **`https://app.hamqso.app`**, the web app; in development `http://localhost:*` and `http://127.0.0.1:*`): methods `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`; request headers `Authorization`, `Content-Type`, `X-HamQSO-Auth`, `If-None-Match`; exposed response headers `ETag`, `X-Reference-Count` (the catalog); preflight cached 10 minutes; no credentials (cookies) — the tokens travel in headers. Another origin gets no CORS headers, so the browser refuses the answer. MQTT over WebSocket needs no CORS.
 
 ## Limits and attribution
 

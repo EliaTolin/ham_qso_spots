@@ -303,6 +303,14 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
         var common = await Plan("spotters", Any with { HeardFrom = "EU" });
         var nothing = await Plan("nothing passes", Any with { DxContinent = "AS", HeardFrom = "AF", Dxcc = [339], DxccExcluded = [1] });
 
+        // B648: the counts of the bands cost one list, not a walk of the archive.
+        var counts = new GetSpots(store);
+        await counts.BandCountsAsync(Any, ct);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 20; i++) await counts.BandCountsAsync(Any with { Bands = ["20m"] }, ct);
+        TestContext.Current.TestOutputHelper?.WriteLine($"### counts of the bands: {watch.Elapsed.TotalMilliseconds / 20:0.0} ms each");
+        Assert.InRange(watch.Elapsed.TotalMilliseconds / 20, 0, 250);
+
         // A filter many spots pass stops at the newest ones: it walks an index by time, never the whole table.
         Assert.Contains("Index Scan", most, StringComparison.Ordinal);
         Assert.DoesNotContain("Seq Scan", most, StringComparison.Ordinal);

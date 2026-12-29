@@ -11,7 +11,7 @@
     {"khz": 7100.0, "region": "R2", "comment": "", "spotter": "K1ABC", "mode": "", "source": null, "note": "VE/LU/PY: 7.040-7.125 shared"},
     {"khz": 7150.0, "region": "R2", "comment": "", "spotter": "K1ABC", "mode": "LSB", "source": "band_plan"},
     {"khz": 7065.0, "region": "R3", "comment": "", "spotter": "VK2ABC", "mode": "LSB", "source": "band_plan"},
-    {"khz": 7045.0, "region": "R1", "comment": "", "spotter": "IK1ABC", "mode": "", "source": null},
+    {"khz": 7045.0, "region": "R1", "comment": "", "spotter": "IK1ABC", "mode": "DIGI", "source": "band_plan", "note": "B648: R1 7.040-7.050 digimodes"},
     {"khz": 7025.0, "region": "R1", "comment": "up", "spotter": "IK1ABC", "mode": "CW", "source": "band_plan"},
     {"khz": 3750.0, "region": "R1", "comment": "", "spotter": "IK1ABC", "mode": "LSB", "source": "band_plan"},
     {"khz": 3610.0, "region": "R1", "comment": "", "spotter": "IK1ABC", "mode": "", "source": null},

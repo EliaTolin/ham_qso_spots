@@ -28,6 +28,17 @@ public sealed class GetSpots(ISpotReader reader)
         return await LatestAsync(filter, max, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// B648: how many spots of each band (<see cref="SpotTopics.Other"/> without one) are in the current list of
+    /// <paramref name="filter"/> with every band: the bars of an app that shows only some bands.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, int>> BandCountsAsync(SpotFilter filter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var page = await LatestAsync(filter with { Bands = [] }, MaxLimit, cancellationToken).ConfigureAwait(false);
+        return page.Spots.CountBy(s => s.Band ?? SpotTopics.Other).ToDictionary();
+    }
+
     private async Task<SpotPage> LatestAsync(SpotFilter filter, int max, CancellationToken cancellationToken)
     {
         // Twice the places are nearly always enough (28/12/2026: 65 to 90% of the newest 200 were distinct).

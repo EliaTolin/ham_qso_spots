@@ -118,13 +118,43 @@ public static partial class BandPlan
         };
     }
 
-    /// <summary>Mode from the frequency alone, or "" where the segment does not tell.</summary>
-    public static string BandPlanMode(double khz, IaruRegion? region)
+    /// <summary>The mode of a spot known only by its family (B648).</summary>
+    public const string DigitalFamily = "DIGI";
+
+    /// <summary>
+    /// Mode from the frequency alone, or "" where the segment does not tell. The answer for a QSO; a spot also has the
+    /// use that prevails there: <see cref="SpotMode"/>.
+    /// </summary>
+    public static string BandPlanMode(double khz, IaruRegion? region) => WindowMode(khz) ?? UseOf(khz, region) switch
+    {
+        Use.Cw => "CW",
+        Use.Voice => VoiceMode(khz),
+        _ => "",
+    };
+
+    /// <summary>
+    /// The mode guessed for a spot that says none (B648): <see cref="BandPlanMode"/> or, in a shared segment, the use a
+    /// plan names and that prevails on the air. Where that is "digital" only the family is known.
+    /// </summary>
+    public static string SpotMode(double khz, IaruRegion? region) => WindowMode(khz) ?? UseOf(khz, region) switch
+    {
+        Use.Cw or Use.MostlyCw => "CW",
+        Use.Voice or Use.MostlyVoice => VoiceMode(khz),
+        Use.MostlyDigital => DigitalFamily,
+        _ => "",
+    };
+
+    private static string? WindowMode(double khz)
     {
         foreach (var w in Windows)
         {
             if (khz >= w.From && khz < w.To) return w.Mode;
         }
+        return null;
+    }
+
+    private static Use UseOf(double khz, IaruRegion? region)
+    {
         var table = region switch
         {
             IaruRegion.R1 => Region1,
@@ -135,17 +165,9 @@ public static partial class BandPlan
         };
         foreach (var (from, to, use) in table.Concat(Common))
         {
-            if (khz >= from && khz < to)
-            {
-                return use switch
-                {
-                    Use.Cw => "CW",
-                    Use.Voice => VoiceMode(khz),
-                    _ => "",
-                };
-            }
+            if (khz >= from && khz < to) return use;
         }
-        return "";
+        return Use.Mixed;
     }
 
     /// <summary>
@@ -156,7 +178,7 @@ public static partial class BandPlan
     {
         var reported = SkimmerMode(spotter, comment) ?? DeclaredMode(comment);
         if (reported is not null) return new ResolvedMode(reported, ModeSource.Reported);
-        var mode = BandPlanMode(khz, region);
+        var mode = SpotMode(khz, region);
         return new ResolvedMode(mode, mode.Length > 0 ? ModeSource.BandPlan : null);
     }
 
@@ -166,11 +188,15 @@ public static partial class BandPlan
         return khz < 10000 && Bands.Of(khz) != "60m" ? "LSB" : "USB";
     }
 
+    /// <summary>Mostly…: a shared segment with one prevailing use, a guess for the spots only (<see cref="SpotMode"/>).</summary>
     private enum Use
     {
         Cw,
         Voice,
         Mixed,
+        MostlyCw,
+        MostlyVoice,
+        MostlyDigital,
     }
 
     private static (double, double, Use) Cw(double from, double to) => (from, to, Use.Cw);
@@ -178,6 +204,12 @@ public static partial class BandPlan
     private static (double, double, Use) Voice(double from, double to) => (from, to, Use.Voice);
 
     private static (double, double, Use) Mixed(double from, double to) => (from, to, Use.Mixed);
+
+    private static (double, double, Use) MostlyCw(double from, double to) => (from, to, Use.MostlyCw);
+
+    private static (double, double, Use) MostlyVoice(double from, double to) => (from, to, Use.MostlyVoice);
+
+    private static (double, double, Use) MostlyDigital(double from, double to) => (from, to, Use.MostlyDigital);
 
     private readonly record struct CallingWindow(double Dial, string Mode, double From, double To);
 
@@ -198,11 +230,16 @@ public static partial class BandPlan
         Window(144170, "FT4"), Window(144174, "FT8"), Window(432174, "FT8"), Window(1296174, "FT8"),
     ];
 
+    // Sources: IARU Region 1 HF (2020) and VHF/UHF (2020), Region 2 (2020), Region 3 (2019), ARRL band plan with the
+    // FCC limits; MSK144 and EME frequencies from WSJT-X. Checked in B648 on 22,600 real spots: a prevailing use is here
+    // only when a plan names it and the spots that say their mode agree (97 in 100, all together).
     private static readonly (double, double, Use)[] Region1 =
     [
         Mixed(1800, 1810), Cw(1810, 1838), Mixed(1838, 1850), Voice(1850, 2000),
-        Cw(3500, 3570), Mixed(3570, 3620), Voice(3620, 3800), Mixed(3800, 4000),
-        Cw(7000, 7040), Mixed(7040, 7060), Voice(7060, 7200), Mixed(7200, 7300),
+        Cw(3500, 3570), MostlyDigital(3570, 3600), Mixed(3600, 3620), Voice(3620, 3800), Mixed(3800, 4000),
+        Cw(7000, 7040), MostlyDigital(7040, 7053), Mixed(7053, 7060), Voice(7060, 7200), Mixed(7200, 7300),
+        MostlyDigital(14101, 14112),
+        Cw(144025, 144100), MostlyVoice(144190, 144355), MostlyDigital(144355, 144365),
     ];
 
     private static readonly (double, double, Use)[] Region2 =
@@ -210,6 +247,8 @@ public static partial class BandPlan
         Mixed(1800, 1810), Cw(1810, 1840), Mixed(1840, 1850), Voice(1850, 2000),
         Cw(3500, 3570), Mixed(3570, 3600), Voice(3600, 4000),
         Cw(7000, 7040), Mixed(7040, 7125), Voice(7125, 7300),
+        MostlyVoice(50124, 50160), MostlyDigital(50258, 50263),
+        Cw(144000, 144100), MostlyVoice(144200, 144275), MostlyDigital(144388, 144392),
     ];
 
     private static readonly (double, double, Use)[] Region3 =
@@ -217,17 +256,21 @@ public static partial class BandPlan
         Cw(1800, 1830), Mixed(1830, 1850), Voice(1850, 2000),
         Cw(3500, 3535), Mixed(3535, 3600), Voice(3600, 3900),
         Cw(7000, 7030), Mixed(7030, 7060), Voice(7060, 7200), Mixed(7200, 7300),
+        MostlyDigital(21120, 21149),
+        MostlyDigital(50258, 50263), MostlyDigital(144388, 144392),
     ];
 
-    /// <summary>US stations: no phone below 3.600, 7.125, 14.150, 21.200 MHz.</summary>
+    /// <summary>US stations: no phone below 3.600, 7.125, 14.150, 21.200, 28.300 MHz; what differs from Region 2 on the same band comes first.</summary>
     private static readonly (double, double, Use)[] Fcc =
     [
+        Voice(1843, 2000), MostlyDigital(3570, 3600), MostlyDigital(7080, 7125),
         .. Region2,
-        Cw(14000, 14070), Mixed(14070, 14150), Voice(14150, 14350),
-        Cw(21000, 21070), Mixed(21070, 21200), Voice(21200, 21450),
+        Cw(14000, 14070), MostlyDigital(14070, 14099), Mixed(14099, 14101), MostlyDigital(14101, 14112), Mixed(14112, 14150), Voice(14150, 14350),
+        Cw(21000, 21070), MostlyDigital(21070, 21120), Mixed(21120, 21200), Voice(21200, 21450),
+        MostlyCw(28190, 28300),
     ];
 
-    /// <summary>Unknown region: only the CW segments every region agrees on.</summary>
+    /// <summary>Unknown region: only the segments every region agrees on.</summary>
     private static readonly (double, double, Use)[] AnyRegionCw =
     [
         Cw(1810, 1830), Mixed(1830, 2000), Cw(3500, 3535), Mixed(3535, 4000), Cw(7000, 7030), Mixed(7030, 7300),
@@ -238,15 +281,16 @@ public static partial class BandPlan
     /// <summary>Same in every region (after the regional table, which wins).</summary>
     private static readonly (double, double, Use)[] Common =
     [
-        Cw(10100, 10130), Mixed(10130, 10150),
-        Cw(14000, 14070), Mixed(14070, 14112), Voice(14112, 14350),
-        Mixed(5250, 5351.5), Cw(5351.5, 5356), Mixed(5356, 5361), Voice(5361, 5366.5), Mixed(5366.5, 5450),
-        Cw(18068, 18095), Mixed(18095, 18111), Voice(18111, 18168),
-        Cw(21000, 21070), Mixed(21070, 21151), Voice(21151, 21450),
-        Cw(24890, 24915), Mixed(24915, 24931), Voice(24931, 24990),
-        Cw(28000, 28070), Mixed(28070, 28300), Voice(28300, 29000), Mixed(29000, 29520), Voice(29520, 29700),
-        Mixed(50000, 54000), Mixed(70000, 70500),
-        Mixed(144000, 145000), Voice(145000, 148000),
+        Cw(10100, 10130), MostlyDigital(10130, 10150),
+        Cw(14000, 14070), MostlyDigital(14070, 14099), Mixed(14099, 14112), Voice(14112, 14350),
+        Mixed(5250, 5351.5), Cw(5351.5, 5354), Mixed(5354, 5361), Voice(5361, 5366.5), Mixed(5366.5, 5450),
+        Cw(18068, 18095), MostlyDigital(18095, 18109), Mixed(18109, 18111), Voice(18111, 18168),
+        Cw(21000, 21070), MostlyDigital(21070, 21120), Mixed(21120, 21151), Voice(21151, 21450),
+        Cw(24890, 24915), MostlyDigital(24915, 24929), Mixed(24929, 24931), Voice(24931, 24990),
+        Cw(28000, 28070), MostlyDigital(28070, 28150), Mixed(28150, 28190), MostlyCw(28190, 28225), Mixed(28225, 28300),
+        Voice(28300, 29000), Mixed(29000, 29520), Voice(29520, 29700),
+        Cw(50000, 50100), Mixed(50100, 54000), Mixed(70000, 70500),
+        Mixed(144000, 144110), MostlyDigital(144110, 144150), Mixed(144150, 145000), Voice(145000, 148000),
         Mixed(432000, 433000), Voice(433000, 435000), Mixed(435000, 438000), Voice(438000, 440000),
         Mixed(1296000, 1297000), Voice(1297000, 1300000),
     ];

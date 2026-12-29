@@ -7,6 +7,7 @@ namespace HamQso.Spots.Host;
 /// <summary>
 /// GET /v1/spots: the starting list of an app, or what changed since its last
 /// seq ({"seq", "full", "spots"}, the same shape as the MQTT news).
+/// GET /v1/spots/bands: how many spots of that list each band has (B648), {"bands"}.
 /// GET /v1/spots/on-frequency: the station a frequency suggests (F88), {"spot"}.
 /// GET /v1/spots/search: what the palette finds by callsign, frequency or reference (F247), {"spots"}.
 /// Only HamQSO users: the Supabase access token as Bearer, as for the broker.
@@ -22,6 +23,14 @@ public static class SpotsEndpoints
             if (query is null) return Results.BadRequest(new { error });
             var page = await getSpots.ExecuteAsync(query.Filter, query.Limit, query.SinceSeq, ct);
             return Results.Text(SpotJson.Serialize(page), "application/json");
+        });
+
+        app.MapGet("/v1/spots/bands", async (HttpContext http, ITokenValidator tokens, GetSpots getSpots, CancellationToken ct) =>
+        {
+            if (await BearerAuth.UserAsync(http, tokens, ct) is null) return Results.Unauthorized();
+            var query = SpotQueryParser.Parse(name => http.Request.Query[name], out var error);
+            if (query is null) return Results.BadRequest(new { error });
+            return Results.Text(SpotJson.SerializeBands(await getSpots.BandCountsAsync(query.Filter, ct)), "application/json");
         });
 
         app.MapGet("/v1/spots/on-frequency", async (HttpContext http, ITokenValidator tokens, GetSpotOnFrequency getSpot, CancellationToken ct) =>

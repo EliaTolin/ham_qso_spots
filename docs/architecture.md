@@ -78,7 +78,7 @@ A batch the archive did not take waits in memory and is saved again with the nex
 
 ### Mode
 
-The DX cluster has no mode field. The mode is, in this order: the one decoded by an RBN skimmer (spotter ending with `-#`, comment like `CW 12 dB`); the one written in the comment as a whole word (CW first, then digital, then phone, as Wavelog); otherwise the band plan of the station's IARU region (FT8/FT4/JS8 calling windows; no mode where a segment is shared). Same rules as the app and the backend: the 57 shared cases of `band_plan_cases.json` (a copy is in the tests) must pass in all three.
+The DX cluster has no mode field. The mode is, in this order: the one decoded by an RBN skimmer (spotter ending with `-#`, comment like `CW 12 dB`); the one written in the comment as a whole word (CW first, then digital, then phone, as Wavelog); otherwise the band plan of the station's IARU region (FT8/FT4/JS8 calling windows; in a shared segment the use a plan names and that prevails on the air, `DIGI` when only the digital family is known, otherwise no mode: B648). A QSO gets only what the plan itself says (`BandPlanMode`), never a prevailing use. Same rules as the app and the backend: the shared cases of `band_plan_cases.json` (`cases` and `plan_cases`) (a copy is in the tests) must pass in all three.
 
 `mode_category`: `cw`; `phone` for SSB, USB, LSB, AM, FM, DV, DMR, C4FM, D-STAR, Fusion; `digital` for FT8, FT4, RTTY, PSK, JS8, SSTV, WSPR and the other data modes.
 

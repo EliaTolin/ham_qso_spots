@@ -27,14 +27,7 @@ public class BandPlanTests
     [MemberData(nameof(Cases))]
     public void Resolves_the_same_mode_as_the_app_and_match_alerts(BandPlanCase c)
     {
-        IaruRegion? region = c.Region switch
-        {
-            "R1" => IaruRegion.R1,
-            "R2" => IaruRegion.R2,
-            "R3" => IaruRegion.R3,
-            "FCC" => IaruRegion.Fcc,
-            _ => null,
-        };
+        var region = RegionNamed(c.Region);
         ModeSource? source = c.Source switch
         {
             "reported" => ModeSource.Reported,
@@ -46,6 +39,32 @@ public class BandPlanTests
 
         Assert.Equal(new ResolvedMode(c.Mode, source), resolved);
     }
+
+    public static TheoryData<double, string?, string> PlanCases()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "band_plan_cases.json")));
+        var data = new TheoryData<double, string?, string>();
+        foreach (var c in doc.RootElement.GetProperty("plan_cases").EnumerateArray())
+        {
+            data.Add(c.GetProperty("khz").GetDouble(), c.GetProperty("region").GetString(), c.GetProperty("mode").GetString()!);
+        }
+        return data;
+    }
+
+    /// <summary>B648: the prevailing use of a shared segment is a guess for the spots, never for a QSO.</summary>
+    [Theory]
+    [MemberData(nameof(PlanCases))]
+    public void The_plan_alone_never_gives_a_prevailing_use(double khz, string? region, string mode) =>
+        Assert.Equal(mode, BandPlan.BandPlanMode(khz, RegionNamed(region)));
+
+    private static IaruRegion? RegionNamed(string? region) => region switch
+    {
+        "R1" => IaruRegion.R1,
+        "R2" => IaruRegion.R2,
+        "R3" => IaruRegion.R3,
+        "FCC" => IaruRegion.Fcc,
+        _ => null,
+    };
 
     /// <summary>F285 L06: the category cases of mode_cases.json (embedded), shared with the server, the app and the site.</summary>
     public static TheoryData<string, string> CategoryCases()

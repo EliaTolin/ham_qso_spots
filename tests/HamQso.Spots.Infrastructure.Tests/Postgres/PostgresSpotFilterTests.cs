@@ -298,12 +298,14 @@ public sealed class PostgresSpotFilterTests : IAsyncLifetime
         }
 
         // B648: the longest read of a list full of repeats.
-        await Plan("no filter, most spots read", Any, GetSpots.MaxRead);
+        var most = await Plan("no filter, most spots read", Any, GetSpots.MaxRead);
         await Plan("no filter", Any);
         var common = await Plan("spotters", Any with { HeardFrom = "EU" });
         var nothing = await Plan("nothing passes", Any with { DxContinent = "AS", HeardFrom = "AF", Dxcc = [339], DxccExcluded = [1] });
 
         // A filter many spots pass stops at the newest ones: it walks an index by time, never the whole table.
+        Assert.Contains("Index Scan", most, StringComparison.Ordinal);
+        Assert.DoesNotContain("Seq Scan", most, StringComparison.Ordinal);
         Assert.Contains("Index Scan", common, StringComparison.Ordinal);
         Assert.DoesNotContain("Seq Scan", common, StringComparison.Ordinal);
         Assert.DoesNotContain("Disk", nothing, StringComparison.Ordinal);

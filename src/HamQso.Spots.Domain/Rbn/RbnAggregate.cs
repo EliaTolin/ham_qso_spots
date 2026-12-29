@@ -36,7 +36,7 @@ public sealed class RbnAggregate
     public void Add(RbnSpot spot, DateTimeOffset heardAt)
     {
         if (!Counts(spot)) return;
-        var key = FormattableString.Invariant($"{spot.Call}_{Math.Round(spot.Khz, MidpointRounding.AwayFromZero):0}");
+        var key = DuplicateRule.StationKey(spot.Call, spot.Khz);
         if (!episodes.TryGetValue(key, out var episode) || heardAt - episode.LastHeard > Window)
         {
             episode = new Episode(key, heardAt);

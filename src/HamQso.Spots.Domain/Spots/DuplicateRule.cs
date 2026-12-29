@@ -26,20 +26,21 @@ public static class DuplicateRule
 
     /// <summary>The key two duplicates share (time is compared with <see cref="IsDuplicate"/>).</summary>
     public static string KeyOf(Spot spot) => spot.Program == SpotProgram.Dx
-        ? StationKey(spot)
+        ? StationKey(spot.Callsign, spot.FrequencyKhz)
         : FormattableString.Invariant($"{spot.Program}_{spot.SpotKey}");
 
     /// <summary>
     /// B648: the key of a row in the app's lists, whatever the time between two spots. DX and RBN: the station on
     /// its rounded kHz, as the app's DxSpotBuffer; xOTA has one row per activation already.
     /// </summary>
-    public static string ListKey(Spot spot) => CanRepeat(spot.Program) ? StationKey(spot) : spot.SpotKey;
+    public static string ListKey(Spot spot) => CanRepeat(spot.Program) ? StationKey(spot.Callsign, spot.FrequencyKhz) : spot.SpotKey;
 
     /// <summary>Whether the archive keeps more spots of one row of the list (<see cref="ListKey"/>).</summary>
     public static bool CanRepeat(SpotProgram program) => program is SpotProgram.Dx or SpotProgram.Rbn;
 
-    private static string StationKey(Spot spot) =>
-        FormattableString.Invariant($"{spot.Callsign}_{Math.Round(spot.FrequencyKhz, MidpointRounding.AwayFromZero):0}");
+    /// <summary>A station on its whole kHz ("JA1ABC_14025").</summary>
+    public static string StationKey(string callsign, double khz) =>
+        FormattableString.Invariant($"{callsign}_{Math.Round(khz, MidpointRounding.AwayFromZero):0}");
 
     public static bool IsDuplicate(Spot first, Spot next) =>
         KeyOf(first) == KeyOf(next) && (first.Program != SpotProgram.Dx || (next.SpotTime - first.SpotTime).Duration() <= Window);

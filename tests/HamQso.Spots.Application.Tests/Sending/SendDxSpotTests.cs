@@ -79,7 +79,7 @@ public class SendDxSpotTests
     [Theory]
     [InlineData("IU4VRB\r\nSET/PASSWORD x")]
     [InlineData("IU4VRB-7")]
-    [InlineData("TOOLONGCALL")]
+    [InlineData("TOOLONGCALLSIGN")]
     [InlineData("IU4VRB\u00FF")]
     public async Task A_profile_callsign_outside_the_profiles_pattern_is_no_callsign(string callsign)
     {

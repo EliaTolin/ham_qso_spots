@@ -20,7 +20,7 @@ public sealed class IngestSpotsOperatorTests : IDisposable
 
     public IngestSpotsOperatorTests()
     {
-        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, new IngestSpotsTests.FakeAlerts(), time,
+        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, new AlertQueue(new IngestSpotsTests.FakeAlerts(), time, NullLogger<AlertQueue>.Instance), time,
             NullLogger<IngestSpots>.Instance, directory: directory);
     }
 

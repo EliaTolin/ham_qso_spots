@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HamQso.Spots.Domain.Spotting;
 
 namespace HamQso.Spots.Domain.Tests.Spotting;
@@ -20,23 +21,37 @@ public class ClusterLoginTests
     [InlineData(null, false)]
     public void The_SSID_goes_from_1_to_99(int? ssid, bool valid) => Assert.Equal(valid, ClusterLogin.IsValidSsid(ssid));
 
+    /// <summary>
+    /// Copy of ham_qso_supabase/supabase/functions/_shared/profile_callsign_cases.json, the cases of
+    /// public.callsign_valid (the check on public.profiles.callsign): keep identical.
+    /// </summary>
+    public static TheoryData<string, bool, string> ProfileCases()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "profile_callsign_cases.json")));
+        var data = new TheoryData<string, bool, string>();
+        foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            data.Add(c.GetProperty("input").GetString()!, c.GetProperty("valid").GetBoolean(), c.GetProperty("note").GetString()!);
+        }
+        return data;
+    }
+
+    // F285 (answer 1 of Elia): the login accepts exactly the callsigns a profile accepts, no other rule.
     [Theory]
-    [InlineData("IU4VRB", "IU4VRB")]
+    [MemberData(nameof(ProfileCases))]
+    public void A_login_callsign_follows_the_rule_of_the_profiles(string callsign, bool valid, string note) =>
+        Assert.True(ClusterLogin.IsProfileCallsign(callsign) == valid, $"{callsign}: {note}");
+
+    [Theory]
     [InlineData(" iu4vrb ", "IU4VRB")]
-    [InlineData("EA8/DL1ABC/P", "EA8/DL1ABC/P")]
-    [InlineData("ABCDEFGH", "ABCDEFGH")]
-    [InlineData(null, null)]
-    [InlineData("", null)]
-    [InlineData("ABCDEFGHI", null)]
-    [InlineData("IU4VRB-7", null)]
-    [InlineData("IU4VRB\r\nSET/PASSWORD", null)]
     // Trimmed, as the database trigger does: the newline never reaches the login.
     [InlineData("IU4VRB\n", "IU4VRB")]
-    [InlineData("A/B/C/D", null)]
-    [InlineData("IU4VRB/", null)]
-    [InlineData("IU 4VRB", null)]
-    [InlineData("IU4VRB\u00FF", null)]
-    public void Only_a_callsign_of_the_profiles_pattern_becomes_a_login(string? callsign, string? normalized) =>
+    [InlineData("ABCDEFGHI", "ABCDEFGHI")]
+    [InlineData(null, null)]
+    [InlineData("IU4VRB-7", null)]
+    [InlineData("IU4VRB\r\nSET/PASSWORD", null)]
+    [InlineData("IU4VRB/QRPPP", null)]
+    public void The_login_callsign_is_trimmed_and_uppercase_before_the_check(string? callsign, string? normalized) =>
         Assert.Equal(normalized, ClusterLogin.NormalizeCallsign(callsign));
 
     [Fact]

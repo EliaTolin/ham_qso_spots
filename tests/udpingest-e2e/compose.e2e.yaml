@@ -1,0 +1,9 @@
+# F261 E2E: deploy/udpingest/compose.yaml against a local Supabase (supabase start), shorter intervals.
+services:
+  udpingest:
+    environment:
+      Supabase__Url: ${E2E_SUPABASE_URL:-http://127.0.0.1:55321}
+      Ingest__PortsRefresh: "00:00:02"
+      Ingest__SeenFlush: "00:00:03"
+      Ingest__RetryInterval: "00:00:03"
+      Ingest__AddressBlock: "00:10:00"

@@ -4,6 +4,8 @@ using HamQso.Spots.Application.Health;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.Spots;
 using HamQso.Spots.Infrastructure.Alerts;
+using HamQso.Spots.Infrastructure.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.Spots.Infrastructure.Tests.Alerts;
@@ -30,7 +32,7 @@ public class SupabaseAlertNotifierTests
         var handler = new RecordingHandler();
         using var http = new HttpClient(handler);
         var notifier = new SupabaseAlertNotifier(
-            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance);
+            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance, new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance));
 
         await notifier.NotifyAsync([new AlertSpot(Dx("CW 12 dB 25 WPM CQ"), Respot: false)], TestContext.Current.CancellationToken);
 
@@ -52,7 +54,7 @@ public class SupabaseAlertNotifierTests
         var handler = new RecordingHandler();
         using var http = new HttpClient(handler);
         var notifier = new SupabaseAlertNotifier(
-            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance);
+            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance, new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance));
         var spot = Dx("CW 12 dB 25 WPM CQ");
 
         await notifier.NotifyAsync([new AlertSpot(spot, Respot: false), new AlertSpot(spot with { Spotters = ["IK2ABC"] }, Respot: true)], TestContext.Current.CancellationToken);
@@ -64,23 +66,13 @@ public class SupabaseAlertNotifierTests
     }
 
     [Fact]
-    public async Task F183_a_batch_past_500_spots_goes_in_calls_of_500_none_is_dropped()
+    public void F09_every_spotter_goes_in_spotters_for_the_area_of_who_spotted_it()
     {
-        var handler = new RecordingHandler();
-        using var http = new HttpClient(handler);
-        var notifier = new SupabaseAlertNotifier(
-            Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" }), http, NullSourceHealth.Instance);
-        var spot = Dx("CW 12 dB 25 WPM CQ");
-        var spots = Enumerable.Range(0, 1201).Select(i => new AlertSpot(spot with { SpotKey = $"K{i}" }, Respot: false)).ToArray();
+        var spot = Dx("CW 12 dB 25 WPM CQ") with { Spotters = ["W3LPL-#", "DK8NE-#"] };
 
-        await notifier.NotifyAsync(spots, TestContext.Current.CancellationToken);
-
-        var sizes = handler.Requests.Select(r =>
-        {
-            using var body = JsonDocument.Parse(r.Body);
-            return body.RootElement.GetProperty("spots").GetArrayLength();
-        });
-        Assert.Equal([500, 500, 201], sizes);
+        Assert.Equal(["W3LPL-#", "DK8NE-#"], (IEnumerable<string>)AlertSpotPayload.From(spot)["spotters"]!);
+        Assert.Equal(["IK2ABC"], (IEnumerable<string>)AlertSpotPayload.From(spot with { Spotters = ["IK2ABC"] }, respot: true)["spotters"]!);
+        Assert.Empty((IEnumerable<string>)AlertSpotPayload.From(spot with { Spotters = [] })["spotters"]!);
     }
 
     [Fact]

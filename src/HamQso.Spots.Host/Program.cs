@@ -22,6 +22,7 @@ app.MapReferenceCatalogApi();
 app.MapSendSpotApi();
 app.MapProxyApi();
 app.MapRbnApi();
+app.MapPskApi();
 app.MapStationsApi();
 await app.RunAsync();
 

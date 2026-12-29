@@ -15,6 +15,7 @@ POTA, SOTA, WWFF ──────►│                        └→ Mosquitt
                         │   /v1/proxy/{service} (web app → QRZ, eQSL, SOTA… without CORS)                     │
                         │   GET /v1/rbn/{call} (SSE, coverage test; one RBN telnet, always open)              │
                         │   GET /v1/rbn/skimmers (who listens on a band; RBN node list, activity 48 h)        │
+                        │   GET /v1/psk/{call} (SSE, who hears me now; one PSK Reporter MQTT, memory only)    │
                         └──────────┬──────────────────────────────┬───────────────────────────────────────────┘
                                    │ alert_spots (secret key)     │ wss://spot.hamqso.app/mqtt, https://spot.hamqso.app/v1/spots
                                    ▼                              ▼
@@ -24,7 +25,7 @@ POTA, SOTA, WWFF ──────►│                        └→ Mosquitt
 
 | Container | Image | Role |
 |---|---|---|
-| `server` | this repo (`Dockerfile`) | sources, ingestion, archive, publishing, REST API, spot sending, CORS proxy and RBN stream for the web app, broker auth backend, health |
+| `server` | this repo (`Dockerfile`) | sources, ingestion, archive, publishing, REST API, spot sending, CORS proxy, RBN and PSK Reporter streams, broker auth backend, health |
 | `postgres` | `postgres:17-alpine` | the archive (`dx_spots`), 7 days; the RBN node list (`rbn_nodes`) and the skimmers' activity (`rbn_skimmer_activity`, 48 hours); volume `postgres-data` |
 | `mosquitto` | `deploy/mosquitto/Dockerfile` (`iegomez/mosquitto-go-auth` + config) | MQTT broker for the apps; no persistence |
 
@@ -33,9 +34,9 @@ POTA, SOTA, WWFF ──────►│                        └→ Mosquitt
 | Project | Contains | Depends on |
 |---|---|---|
 | `HamQso.Spots.Domain` | `Spot`, bands, band plan and mode, DXCC by prefix, base callsign (shared cases with the app and the backend), duplicate rule, the spot on a frequency (`SpotOnFrequency`, shared cases with the app), enrichment, topics, the DX line a user may send and the telnet login (`Spotting/`), the RBN rules of F71 (`Rbn/`: the RBN line, where a skimmer is, which skimmers listen; `Geo/Maidenhead`). Pure functions only | nothing |
-| `HamQso.Spots.Application` | Ports (`ISpotSource`, `ISpotStore`, `ISpotReader`, `ISpotPublisher`, `IAlertNotifier`, `ITokenValidator`, `ISourceHealth`, `IProfileReader`, `IClusterSender`, `IUpstreamProxy`, `IRbnFeed`, `IRbnNodeSource`, `IRbnNodeStore`, `IRbnActivityStore`), use cases (`IngestSpots`, `GetSpots`, `GetSpotOnFrequency`, `SendDxSpot`, `ForwardToUpstream`, `WatchRbn`, `RefreshRbnNodes`, `RecordSkimmerActivity`, `GetListeningSkimmers`, `LocateSkimmer`), in-memory dedup, sliding-window limits (`Limits/`), broker access rules, health registry | Domain |
-| `HamQso.Spots.Infrastructure` | Adapters: telnet and HTTP sources, Postgres store, MQTT publisher, Supabase alerts notifier, JWT validator, Supabase profile reader, telnet sender (`Sending/`), proxy allowlist and forwarding (`Proxy/`), shared RBN telnet feed, RBN node list page and RBN tables (`Rbn/`) | Application |
-| `HamQso.Spots.Host` | Composition root, background workers, CORS, endpoints (`/health`, `/v1/spots`, `/v1/spots/on-frequency`, `/v1/references/catalog`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`, `/mqtt/*`) | Application, Infrastructure |
+| `HamQso.Spots.Application` | Ports (`ISpotSource`, `ISpotStore`, `ISpotReader`, `ISpotPublisher`, `IAlertNotifier`, `ITokenValidator`, `ISourceHealth`, `IProfileReader`, `IClusterSender`, `IUpstreamProxy`, `IRbnFeed`, `IRbnNodeSource`, `IRbnNodeStore`, `IRbnActivityStore`, `IPskFeed`, `IPskListener`), use cases (`IngestSpots`, `GetSpots`, `GetSpotOnFrequency`, `SendDxSpot`, `ForwardToUpstream`, `WatchRbn`, `RefreshRbnNodes`, `RecordSkimmerActivity`, `GetListeningSkimmers`, `LocateSkimmer`, `WatchPsk`), in-memory dedup, sliding-window limits (`Limits/`), broker access rules, health registry | Domain |
+| `HamQso.Spots.Infrastructure` | Adapters: telnet and HTTP sources, Postgres store, MQTT publisher, Supabase alerts notifier, JWT validator, Supabase profile reader, telnet sender (`Sending/`), proxy allowlist and forwarding (`Proxy/`), shared RBN telnet feed, RBN node list page and RBN tables (`Rbn/`), the PSK Reporter MQTT feed (`PskReporter/`) | Application |
+| `HamQso.Spots.Host` | Composition root, background workers, CORS, endpoints (`/health`, `/v1/spots`, `/v1/spots/on-frequency`, `/v1/references/catalog`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`, `/v1/psk/*`, `/mqtt/*`) | Application, Infrastructure |
 
 ## Sources
 
@@ -69,9 +70,11 @@ One batch at a time, whatever the source:
    - Memory forgets DX and RBN spots after 20 minutes and xOTA spots after 6 hours (as long as Supabase keeps alerted keys in `processed_spots`, so a respot of the same activation never triggers the normal alerts again, only the F101 respot rows, and the same activation the next day does). At startup the last 6 hours are reloaded from the archive, so a restart neither republishes nor re-alerts.
 3. **Save** new and merged spots in Postgres; every save gets the next `seq` (sequence `dx_spots_seq_counter`), also on update. The save only happens for a newer spot, or the same moment with something changed: an identical or older one (SOTA resends its last 50 spots, POTA the latest of every activation) changes nothing and gets no seq, so it is not published again.
 4. **Publish** the saved spots on their topics (`spots/dx/<band>/<mode>`, `spots/<program>`), only after the save: a spot without seq is never published.
-5. **Alert** (`AlertableSpots`): new spots at most 15 minutes old (a telnet backlog after a reconnection never alerts) and not QRT go to Supabase with `respot: false`. With them, in the same call, the **respots** (F101 "Quando ti spottano"): a merged duplicate that brought a spotter the spot did not have (DX: added to the union; xOTA: the newer spot with another spotter) sends one row per new spotter, with `respot: true`, the same `spot_key` as the stored spot, `spotter` = the new one (F183: never for a skimmer `-#`, from any source: a skimmer is not a person), `spot_time` and `comment` of the incoming spot. Same filters: not QRT, at most 15 minutes old. The same spotter again sends nothing.
+5. **Alert** (`AlertableSpots`): new spots at most 15 minutes old (a telnet backlog after a reconnection never alerts) and not QRT (`Spot.IsQrt`: the source says so or `QRT` is a word in the comment, as in the app, F285) go to Supabase with `respot: false`. With them, in the same call, the **respots** (F101 "Quando ti spottano"): a merged duplicate that brought a spotter the spot did not have (DX: added to the union; xOTA: the newer spot with another spotter) sends one row per new spotter, with `respot: true`, the same `spot_key` as the stored spot, `spotter` = the new one (F183: never for a skimmer `-#`, from any source: a skimmer is not a person), `spot_time` and `comment` of the incoming spot. Same filters: not QRT, at most 15 minutes old. The same spotter again sends nothing.
 
-Steps 3-4 and step 5 run side by side: neither a slow archive nor a silent broker holds the alerts back (bug B21).
+Step 5 only puts the alerts in a queue (`AlertQueue`): neither a slow archive nor a silent broker holds the alerts back (bug B21), and a slow or failing Supabase never holds the spots back (B533, see [Alerts](#alerts)).
+
+A batch the archive did not take waits in memory and is saved again with the next batches, then published: every group whose wait is over (from 10 s to 1 minute), until one fails. A group that fails is split in two, so a spot Postgres refuses does not hold the others. The dedup already knows its spots, so an identical copy would never bring them back. It waits as long as the dedup remembers the spot (20 minutes or 6 hours), at most 5,000 spots; a newer version of the same spot takes its place (B533).
 
 ### Mode
 
@@ -88,7 +91,7 @@ Saves come one batch at a time, so a reader never sees a seq whose earlier seqs 
 ## Publishing and lists
 
 - MQTT: QoS 1, not retained, `{"seq", "full": false, "spots"}`; the publisher connects with a 5 s timeout and, after a failure, tries again at most every 10 s (publishes fail fast in between).
-- REST `GET /v1/spots` (`GetSpots`): latest 200 of the filter, or the changes since `since_seq`, or the current list if the changes are more than 200. Read from Postgres at every request.
+- REST `GET /v1/spots` (`GetSpots`): latest 200 of the filter, each station once per kHz in `dx` and `rbn` (B648: `DuplicateRule.ListKey`; 400 rows read, up to 1600 when many repeat), or the changes since `since_seq`, or the current list if the changes are more than 200. Read from Postgres at every request. The filters of the DX list (B633) are in the query, before the limit of 200: filtering the 200 in the app made spots disappear when a mode was added. The areas of the station and of who heard it (`dx_areas`, `heard_from`: `{EU,Z15,D248}`, `SpotAreas`) are written at every save, from the app's cty table (`Data/cty_areas.json`, the backend's file); the rows saved before the columns existed are filled once after the start (`SpotAreasBackfillWorker`: 500 at a time, newest first, same `seq`, nothing sent again). No index on them, the query walks `(program, spot_time desc)` until it has them.
 - REST `GET /v1/spots/on-frequency` (F88, `GetSpotOnFrequency`): one query per request, `spot_time between now - 10 min and now + 5 min and frequency_khz between khz ± 3.3`, through the index `dx_spots_spot_time` (a few hundred rows of the 7-day archive; no index added, a test checks the plan with 200,000 rows). The radius is `SpotOnFrequency.CandidateRadiusKhz`, the farthest a spot can be and still answer: a FT8 spot at the top of its calling window (dial + 3.2) with the request 0.1 below the dial. A range and not the band of the request, so that a request near a band edge still sees a spot just outside it and spots without a band. The rule in the Domain then leaves out QRT spots (the flag or the comment, `QrtComment`, as the app's `commentSaysQrt`) and chooses; the app keeps the same tolerances, calling dials and QRT comments (`on_frequency_cases.json`). The 5 minutes ahead are `Spot.FutureTolerance`, the same margin of the telnet lines. A QRT on another frequency is not read: known limit, see [protocol.md](protocol.md#rest-get-v1spotson-frequency-who-is-on-this-frequency). The frequency is only a query parameter: not stored, and the request line is never logged (`Microsoft.AspNetCore` at `Warning`, see [the proxy](#the-proxy-nothing-kept-nothing-logged); a Host test fails if it reaches the log).
 
 The full contract for clients is in [protocol.md](protocol.md).
@@ -96,6 +99,10 @@ The full contract for clients is in [protocol.md](protocol.md).
 ## Alerts
 
 `SupabaseAlertNotifier` (official C# client `Supabase.Functions`) posts new spots and respots (F101) to the edge function `alert_spots` of `ham_qso_supabase`, with the project secret key. The function (`@supabase/server`, `auth: 'secret:*'`) runs the same pipeline as the old `match_alerts` cron: US states (DX by FCC licence, POTA from the park location, SOTA from the summit), `match_alert_spots` (matching, anti-spam, history), FCM pushes, anonymous statistics. The cron `match-alerts` is disabled since 27/10/2026 and can be turned back on as a fallback ([operations.md](operations.md)).
+
+`AlertWorker` empties `AlertQueue` every second, one call at a time with at most 500 rows. A group that fails, for an error or a timeout, is sent again whole after 1, 2, 4 and 5 minutes (5 attempts), while the other groups go on (B533). An alert older than 15 minutes is dropped, and the queue holds at most 5,000. The queue is in memory: a restart loses it. No push goes out twice when a call worked but its answer was lost: Supabase remembers the alerted keys for 6 hours (`processed_spots`), and the 30-minute anti-spam covers the respots. That one has no unique index, so two attempts must not overlap: that is what the first wait is for. A call is given up after 10 s (B532) and sent again 70 s after its start; of 103,000 calls in 8 days (December 2026) 7 lasted more than 10 s and one more than 70 s (94 s).
+
+The public keys that check the access tokens have a limit of 5 s (B532). The broker check and the REST endpoints share one `SupabaseJwtValidator`, so the same keys (B538). If Supabase is silent it keeps the keys it has and asks again a minute after the call ended, so who waited for that call does not start another. The call goes on when the caller gives up. Mosquitto waits 7 s (`auth_opt_http_timeout`), longer than the keys' limit, so with keys in memory the access that started the call is accepted. Without any key (a server just started) every token is refused until Supabase answers, with two calls in a row (10 s) about once a minute; after a failed start it can take up to a minute more to see that Supabase is back.
 
 ## Sending spots for the web app
 
@@ -148,6 +155,21 @@ GET /v1/rbn/skimmers ◄── GetListeningSkimmers (activity + LocateSkimmer + 
 - The stream endpoint: v1 signed-in users only, v2 anonymous users too (RBN spots are public and the call is in the path); token in the `Authorization` header only (a token in the URL would end up in logs and histories), a `: ping` every 15 s, at most 15 minutes per stream, v2 adds `event: status` when the feed changes state. Logged: user, callsign, version, number of lines, why it ended.
 - RBN terms: no written terms for the telnet or the data; Elia writes to RBN for an app that is paid (F71 note, "Fonti dei dati" 4). The node list is read at most every 30 minutes, with no User-Agent (B361).
 
+## PSK Reporter: one connection, two listeners (F107, F346)
+
+```
+mqtt.pskreporter.info (TLS) ──► PskReporterFeed (one connection, only the topics of the callsigns wanted)
+                                    ├─► ProtectionCollector (F107: the protected callsigns)
+                                    └─► PskHearings (F346: the callsigns with an open stream) ──► WatchPsk ──► GET /v1/psk/{call}
+```
+
+- `PskReporterFeed` knows its listeners only as `IPskListener`: which callsigns each wants, and the reports offered to all of them. `PskReporterWorker` runs it when at least one listener is on (`Protection:PskReporterEnabled` with the Supabase key, `PskReporter:Enabled` without any secret).
+- **Subscriptions** (`PskTopics`): each callsign and its suffixes, never the whole feed; looked at every 10 s and at once when a stream opens. At most `Protection:PskReporterMaxCallsigns` callsigns, **the protected ones first**; a callsign left out has its feed `down`.
+- `PskHearings` (memory only, nothing in the database): the hearings of the last 60 minutes by `heard_at`, the latest of each listening station, at most 200 stations per callsign; a report older than the one known does not replace it. A callsign is followed from the first stream to 60 minutes after the last one closes (at most 5000 without a stream, the ones closed longest ago go first).
+- `PskHearing.Of` is the only place that decides what is a hearing: no CW, no phone, no missing mode, not the station itself; `heard_at` is the report's `t`, or the arrival when missing or later than it.
+- `ProtectedCallsignAccess`: a protected callsign only for the account whose profile has it. If the profile cannot be read, or the protected callsigns were never read since the start (`ProtectedCallsignRegistry.HasLoaded`), the answer is "try again" (429 `busy`), for every callsign: never open by mistake. Open streams are checked again at every change of the protected callsigns (`WaitUntilRefusedAsync`) and closed when no longer allowed; opening again gets the 403. Without the protection configured (a local run) nothing is protected.
+- **Shared with the RBN stream**: `StreamPlaces` (how many streams), `SseWriter` (events, ping, state, time limit), `FeedStateTracker` (`up`, `reconnecting`, `down` after 5 minutes). A stream of `/v1/psk` is not a coverage test: it does not count as the owner transmitting (B372).
+
 ## Outside services: nothing that says HamQSO (B361)
 
 Rule of Elia (09/12/2026): what the server sends to a service that is not ours says nothing of HamQSO or of us: no User-Agent of ours, no `appcontact`, no callsign of Elia, no hamqso.app. The only exception is **SOTA**, which asked for the app name and a callsign (B26).
@@ -155,7 +177,7 @@ Rule of Elia (09/12/2026): what the server sends to a service that is not ours s
 - **HTTP**: every client that calls outside (the spot feeds, the RBN node list, the national registers of F154, the open data of F257) has no default header and is registered with `.AsOutbound()`, which puts it on `OutboundHttp.CreateHandler` (`Infrastructure/Http`): no cookies, no trace headers (`traceparent`). Only the SOTA feed adds its User-Agent.
 - **A service that refuses requests without a User-Agent** gets `OutboundHttp.GenericUserAgent`, the one of a common browser (Chrome on Windows), never empty and never ours. Today only the MIC register of Japan (CloudFront answers 403 without a `Mozilla` agent; checked on 09/12/2026: every other source answers the same with no User-Agent).
 - **Telnet**: the spot nodes and the RBN are logged in as `N0CALL-87` (`Telnet:Callsign`, `Rbn:Callsign`), not a callsign of ours. Sending a spot logs in as the user's own callsign (`/v1/dx/spots`): the user's own data, sent by the user.
-- **MQTT** to PSKReporter (F107): no client id of ours (the library picks a random one), no account.
+- **MQTT** to PSKReporter (F107, F346): a random client id, new at every connection, no account; only the callsigns in the topics.
 - **The proxy** (`/v1/proxy`) adds nothing of the server: it forwards the user's own request, only the allowed headers, and is `.AsOutbound()` too (no cookies, no `traceparent`; B369). The app's `X-HamQSO-User-Agent` (`HamQSO/<version> (<CALL>)`, sent today only for Club Log, F240) never goes out as it is: the service gets `OutboundHttp.GenericUserAgent` followed by the user's callsign, `(<CALL>)`, so no app name, no hamqso.app (B369, Elia: Club Log knows the app from its API key; the user's callsign and key stay). Without that header the client's own `User-Agent` (the browser's) goes out as it is.
 - A Host test (`FeedClientsTests`) checks the headers and the handler of every one of these clients as the Host registers them, SOTA included. A second one (`OutboundSourceGuardTests`) reads the source: a User-Agent, From or Referrer header, or `IU4VRB`/`hamqso.app`/`appcontact`, may only be in the allowed files (SOTA, the feed factory, `OutboundHttp`, the MIC register, the proxy), and every `AddHttpClient` is `.AsOutbound()` unless it calls only our Supabase (the proxy included, B369).
 
@@ -230,7 +252,7 @@ Four public sources, kept in Postgres and served by `GET /v1/stations` ([protoco
 - **Sending spots**: only tokens of the HamQSO project of signed-in users (`TokenUser.IsReader` and `IsAnonymous` false); the login is always the profile's callsign, never one from the request.
 - **Tokens** (`SupabaseJwtValidator`): ES256 signature checked with the public keys (JWKS) of the project that issued the token, issuer `https://<project>.supabase.co/auth/v1`, audience `authenticated`, expiry. Accepted projects: HamQSO (`Supabase:Url`) and the readers (`Supabase:ReaderUrls`, today HamQRG `dhmzkhipxvxtbbchvquc`), which may only read like HamQSO users; the alerts stay on HamQSO. A token of any other issuer is refused before any request, so keys are fetched only from the configured projects. Keys cached 10 minutes per project; an unknown key id forces a refresh at most once a minute per project; if Supabase does not answer, the cached keys are kept (tokens signed with them are still accepted, others are refused).
 - **CORS**: the HTTP API answers browsers of the origins in `Cors:Origins` only (see [protocol.md](protocol.md#cors)); no cookies are used.
-- **Ports**: `8080` is public (Traefik routes `/` to it: `/health`, `/v1/spots`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`); `8081` only in the Docker network (`/mqtt/*` for Mosquitto). The `/mqtt` endpoints check the local port of the connection, not the `Host` header.
+- **Ports**: `8080` is public (Traefik routes `/` to it: `/health`, `/v1/spots`, `/v1/dx/spots`, `/v1/proxy/*`, `/v1/rbn/*`, `/v1/psk/*`); `8081` only in the Docker network (`/mqtt/*` for Mosquitto). The `/mqtt` endpoints check the local port of the connection, not the `Host` header.
 - `/health` is public and shows only the state of each entry, never error messages (those go to the log).
 
 ## Health

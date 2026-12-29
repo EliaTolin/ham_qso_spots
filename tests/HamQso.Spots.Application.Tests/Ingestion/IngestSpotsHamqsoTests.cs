@@ -23,7 +23,7 @@ public sealed class IngestSpotsHamqsoTests : IDisposable
     public IngestSpotsHamqsoTests()
     {
         members = new HamqsoMemberRegistry(source, NullSourceHealth.Instance);
-        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, new IngestSpotsTests.FakeAlerts(), time,
+        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, publisher, new AlertQueue(new IngestSpotsTests.FakeAlerts(), time, NullLogger<AlertQueue>.Instance), time,
             NullLogger<IngestSpots>.Instance, members: members);
     }
 

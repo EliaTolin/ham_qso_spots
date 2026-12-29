@@ -57,7 +57,7 @@ public static class SpotOnFrequency
         var since = now - MaxAge;
         var until = now + Spot.FutureTolerance;
         return spots
-            .Where(s => s.Program != SpotProgram.Rbn && !IsQrt(s) && s.FrequencyKhz > 0 && s.SpotTime >= since && s.SpotTime <= until)
+            .Where(s => s.Program != SpotProgram.Rbn && !s.IsQrt() && s.FrequencyKhz > 0 && s.SpotTime >= since && s.SpotTime <= until)
             .Select(s => (Spot: s, Distance: DistanceIfOnFrequency(khz, s)))
             .Where(c => c.Distance is not null)
             .OrderByDescending(c => c.Spot.SpotTime)
@@ -68,9 +68,6 @@ public static class SpotOnFrequency
             .Select(c => c.Spot)
             .FirstOrDefault();
     }
-
-    /// <summary>The source says so or the comment does, in every program, as the app's isQrt. Shared with <see cref="SpotSearch"/>.</summary>
-    internal static bool IsQrt(Spot spot) => spot.Qrt || QrtComment.Says(spot.Comment);
 
     /// <summary>How far the spot is from <paramref name="khz"/> when on its frequency; null otherwise. Shared with <see cref="SpotSearch"/>.</summary>
     internal static double? DistanceIfOnFrequency(double khz, Spot spot)

@@ -16,8 +16,9 @@ public sealed partial class OutboundSourceGuardTests
         "SotaFeed.cs", "SpotSourceFactory.cs", "OutboundHttp.cs", "MicRegistryProvider.cs", "UpstreamProxy.cs",
     ];
 
-    /// <summary>Clients that only call our own Supabase. The proxy is outbound too (B369: no traceparent).</summary>
-    private static readonly string[] InternalClients = ["Supabase"];
+    /// <summary>Clients that only call our own Supabase, and the Uptime Kuma push of the UDP ingest (F261). The proxy is
+    /// outbound too (B369: no traceparent).</summary>
+    private static readonly string[] InternalClients = ["Supabase", "HousekeepingWorker.PushClient"];
 
     [GeneratedRegex(@"""User-Agent""|\.UserAgent\.|Headers\.From\b|Referrer|IU4VRB|hamqso\.app|appcontact", RegexOptions.IgnoreCase)]
     private static partial Regex Identifying();

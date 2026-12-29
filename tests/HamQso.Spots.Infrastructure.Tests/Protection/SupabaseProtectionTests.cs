@@ -6,6 +6,7 @@ using HamQso.Spots.Application.Protection;
 using HamQso.Spots.Domain.Protection;
 using HamQso.Spots.Infrastructure.Alerts;
 using HamQso.Spots.Infrastructure.Protection;
+using HamQso.Spots.Infrastructure.PskReporter;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.Spots.Infrastructure.Tests.Protection;
@@ -98,10 +99,11 @@ public class SupabaseProtectionTests
         var registry = new ProtectedCallsignRegistry(new ListSource("IN3FOB", "IN4FOB", "IN5FOB"), NullSourceHealth.Instance);
         await registry.RefreshAsync(TestContext.Current.CancellationToken);
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 11, 13, 3, 14, 0, TimeSpan.Zero));
-        var feed = new PskReporterFeed(Options.Create(new ProtectionOptions { PskReporterMaxCallsigns = 2 }), registry, new ProtectionCollector(registry, new UseAggregator(), new OpenCoverageTests(time)), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
+        var options = Options.Create(new ProtectionOptions { PskReporterMaxCallsigns = 2 });
+        await using var feed = new PskReporterFeed(options, [new ProtectionCollector(registry, new UseAggregator(), new OpenCoverageTests(time))], time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
 
         Assert.Equal(2, feed.WantedCallsigns().Count);
-        Assert.Equal("cap exceeded: 3 > 2", feed.CapProblem());
+        Assert.Equal("cap exceeded: 3 > 2", new PskReporterProbe(feed, registry, options).CapProblem());
     }
 
     [Fact]
@@ -111,7 +113,8 @@ public class SupabaseProtectionTests
         var registry = new ProtectedCallsignRegistry(new ListSource("IN3FOB"), NullSourceHealth.Instance);
         await registry.RefreshAsync(TestContext.Current.CancellationToken);
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 11, 13, 3, 14, 0, TimeSpan.Zero));
-        var feed = new PskReporterFeed(Options.Create(new ProtectionOptions()), registry, new ProtectionCollector(registry, agg, new OpenCoverageTests(time)), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
+        var options = Options.Create(new ProtectionOptions());
+        await using var feed = new PskReporterFeed(options, [new ProtectionCollector(registry, agg, new OpenCoverageTests(time))], time, Microsoft.Extensions.Logging.Abstractions.NullLogger<PskReporterFeed>.Instance);
 
         feed.Handle("""{"f":14074500,"md":"FT8","rp":-3,"sc":"DL1XYZ","rc":"I1ABC","rl":"JN45","b":"20m"}"""u8);
         feed.Handle("""{"f":14074500,"md":"FT8","rp":-3,"sc":"IN3FOB/P","rc":"I1ABC","rl":"JN45","b":"20m"}"""u8);
@@ -119,7 +122,7 @@ public class SupabaseProtectionTests
 
         var use = Assert.Single(agg.Drain(time.GetUtcNow().AddMinutes(1)));
         Assert.Equal(ProtectionSignal.PskReporter, use.Signal);
-        Assert.NotNull(feed.Probe.Problem());
+        Assert.NotNull(new PskReporterProbe(feed, registry, options).Problem());
     }
 
     private sealed class ListSource(params string[] calls) : IProtectedCallsignSource

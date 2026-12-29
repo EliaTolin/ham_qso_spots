@@ -2,6 +2,8 @@ using System.Net;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.Spots;
 using HamQso.Spots.Infrastructure.Alerts;
+using HamQso.Spots.Infrastructure.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.Spots.Infrastructure.Tests.Alerts;
@@ -24,7 +26,7 @@ public class AlertsHealthTests
         var http = new HttpClient(new FixedHandler(answer));
         var health = new RecordingHealth();
         var options = Options.Create(new SupabaseOptions { Url = new Uri("https://example.supabase.co"), SecretKey = "sb_secret_test" });
-        return (new SupabaseAlertNotifier(options, http, health), health, http);
+        return (new SupabaseAlertNotifier(options, http, health, new SupabaseTimeouts(NullLogger<SupabaseTimeouts>.Instance)), health, http);
     }
 
     [Fact]

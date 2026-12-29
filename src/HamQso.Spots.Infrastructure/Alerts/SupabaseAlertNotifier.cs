@@ -1,4 +1,5 @@
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Infrastructure.Http;
 using Microsoft.Extensions.Options;
 using Supabase.Functions;
 
@@ -10,16 +11,16 @@ namespace HamQso.Spots.Infrastructure.Alerts;
 /// and statistics stay in Supabase, in one place. Every call tells /health
 /// ("alerts"): a refused key or the function down shows there.
 /// </summary>
-public sealed class SupabaseAlertNotifier(IOptions<SupabaseOptions> options, HttpClient http, ISourceHealth health) : IAlertNotifier
+public sealed class SupabaseAlertNotifier(IOptions<SupabaseOptions> options, HttpClient http, ISourceHealth health, SupabaseTimeouts timeouts) : IAlertNotifier
 {
     /// <summary>Name of the alerts call in /health.</summary>
     public const string HealthName = "alerts";
 
     /// <summary>
-    /// Spots in one call: the function reads at most this many (MAX_SPOTS in alert_spots/api/parse-spots.ts);
-    /// a bigger batch (the RBN drain, F183) goes in more calls, none dropped.
+    /// B532: the function answers in 0.2 s, 99% of the calls within 5 s (103,000 calls, December 2026). A call past
+    /// this is tried again by <see cref="Application.Ingestion.AlertQueue"/>.
     /// </summary>
-    public const int MaxSpotsPerCall = 500;
+    public static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(10);
 
     private readonly Client functions = new(
         new Uri(options.Value.Url, "functions/v1").ToString(),
@@ -33,17 +34,15 @@ public sealed class SupabaseAlertNotifier(IOptions<SupabaseOptions> options, Htt
         var key = options.Value.SecretKey;
         try
         {
-            foreach (var chunk in spots.Chunk(MaxSpotsPerCall))
+            await functions.Invoke(options.Value.AlertsFunction, key, new Client.InvokeFunctionOptions
             {
-                await functions.Invoke(options.Value.AlertsFunction, key, new Client.InvokeFunctionOptions
-                {
-                    Headers = { ["apikey"] = key },
-                    Body = { ["spots"] = chunk.Select(a => AlertSpotPayload.From(a.Spot, a.Respot)).ToArray() },
-                }, cancellationToken).ConfigureAwait(false);
-            }
+                Headers = { ["apikey"] = key },
+                Body = { ["spots"] = spots.Select(a => AlertSpotPayload.From(a.Spot, a.Respot)).ToArray() },
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
+            if (e is TaskCanceledException) timeouts.Add(HealthName, http.Timeout);
             health.Failed(HealthName, e.Message);
             throw;
         }

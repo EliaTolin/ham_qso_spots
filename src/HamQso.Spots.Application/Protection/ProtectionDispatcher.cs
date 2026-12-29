@@ -1,4 +1,5 @@
 using HamQso.Spots.Application.Ports;
+using HamQso.Spots.Application.Retry;
 using HamQso.Spots.Domain.Protection;
 using Microsoft.Extensions.Logging;
 
@@ -143,8 +144,7 @@ public sealed partial class ProtectionDispatcher(
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             attempts++;
-            var wait = TimeSpan.FromTicks(Math.Min(limits.RetryUpTo.Ticks, limits.RetryFrom.Ticks << Math.Min(attempts - 1, 10)));
-            nextAttempt = now + wait;
+            nextAttempt = now + Backoff.After(attempts, limits.RetryFrom, limits.RetryUpTo);
             health.Failed(HealthName, e.Message);
         }
     }

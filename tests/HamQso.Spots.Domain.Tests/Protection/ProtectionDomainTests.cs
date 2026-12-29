@@ -101,14 +101,31 @@ public class ProtectionDomainTests
     [Fact]
     public void A_PSKReporter_message_is_parsed_and_a_broken_one_is_not_a_report()
     {
-        const string json = """{"sq":1,"f":14074500,"md":"FT8","rp":-12,"t":1,"sc":"in3fob","sl":"JN56","rc":"DL1ABC","rl":"JO40","sa":248,"ra":230,"b":"20m"}""";
+        const string json = """{"sq":1,"f":14074500,"md":"FT8","rp":-12,"t":1798000000,"sc":"in3fob","sl":"JN56","rc":"DL1ABC","rl":"JO40","sa":248,"ra":230,"b":"20m"}""";
 
         var report = PskReportParser.Parse(Encoding.UTF8.GetBytes(json));
 
-        Assert.Equal(new PskReport("IN3FOB", "DL1ABC", "JO40", "20m", 14074.5, "FT8", -12), report);
+        Assert.Equal(new PskReport("IN3FOB", "DL1ABC", "JO40", "20m", 14074.5, "FT8", -12, DateTimeOffset.FromUnixTimeSeconds(1798000000)), report);
         Assert.Null(PskReportParser.Parse("not json"u8));
         Assert.Null(PskReportParser.Parse("""{"sc":"A1B"}"""u8));
         Assert.Null(PskReportParser.Parse("[1]"u8));
+        Assert.Null(PskReportParser.Parse("""{"sc":"IN3FOB","rc":"DL1ABC","f":"14074500"}"""u8));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"t\":\"1798000000\"")]
+    [InlineData(",\"t\":0")]
+    [InlineData(",\"t\":-5")]
+    [InlineData(",\"t\":1798000000.5")]
+    [InlineData(",\"t\":99999999999999")]
+    public void F346_a_report_without_a_usable_time_is_still_a_report(string time)
+    {
+        var report = PskReportParser.Parse(Encoding.UTF8.GetBytes($$"""{"f":14074500,"md":"FT8","rp":"x","sc":"IN3FOB","rc":"DL1ABC"{{time}}}"""));
+
+        Assert.NotNull(report);
+        Assert.Null(report.HeardAt);
+        Assert.Null(report.SnrDb);
     }
 
     [Fact]

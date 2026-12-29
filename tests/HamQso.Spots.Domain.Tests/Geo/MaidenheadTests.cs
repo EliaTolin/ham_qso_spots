@@ -62,4 +62,40 @@ public class MaidenheadTests
     [InlineData(double.NaN, 0)]
     public void A_point_out_of_range_has_no_locator(double lat, double lon) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => Maidenhead.Locator6(lat, lon));
+
+    // F346: the receivers of PSK Reporter write 4, 6, 8 or 10 characters, also in small letters.
+    [Theory]
+    [InlineData("IL18", 28.5, -17.0, "IL18")]
+    [InlineData("KP20LE", 60.19, 24.96, "KP20LE")]
+    [InlineData("jn45ol", 45.48, 9.21, "JN45OL")]
+    [InlineData("JN45ol37", 45.49, 9.20, "JN45OL")]
+    [InlineData("JN45OL37ab", 45.49, 9.19, "JN45OL")]
+    [InlineData("AA00", -89.5, -179.0, "AA00")]
+    [InlineData("RR99", 89.5, 179.0, "RR99")]
+    public void F346_the_centre_of_a_cell_of_any_size_and_the_locator_shown(string locator, double lat, double lon, string shown)
+    {
+        var centre = Maidenhead.Centre(locator);
+
+        Assert.NotNull(centre);
+        Assert.Equal((lat, lon), (Degrees.Round(centre.Value.Lat), Degrees.Round(centre.Value.Lon)));
+        Assert.Equal(shown, Maidenhead.Normalize(locator));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("JN")]
+    [InlineData("JN4")]
+    [InlineData("JN45O")]
+    [InlineData("SN45")]
+    [InlineData("JN45OY")]
+    [InlineData("JN45OLA7")]
+    [InlineData("JN45OL37AY")]
+    [InlineData("JN45OL37AB12")]
+    [InlineData("ÀN45")]
+    public void F346_a_wrong_locator_has_neither_centre_nor_name(string? locator)
+    {
+        Assert.Null(Maidenhead.Centre(locator));
+        Assert.Null(Maidenhead.Normalize(locator));
+    }
 }

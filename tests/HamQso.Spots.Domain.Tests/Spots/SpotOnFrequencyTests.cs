@@ -67,13 +67,6 @@ public class SpotOnFrequencyTests
         return data;
     }
 
-    public static TheoryData<string?, bool> SharedQrtComments()
-    {
-        var data = new TheoryData<string?, bool>();
-        foreach (var c in Cases("comment_says_qrt")) data.Add(c.GetProperty("comment").GetString(), c.GetProperty("qrt").GetBoolean());
-        return data;
-    }
-
     [Theory]
     [MemberData(nameof(SharedTolerances))]
     public void The_tolerance_of_a_mode_is_the_same_as_in_the_app(string mode, double khz) =>
@@ -99,24 +92,6 @@ public class SpotOnFrequencyTests
         Assert.Equal("NEWER", Picked(14285.0, fartherButNewer, nearButOlder));
     }
 
-    [Theory]
-    [MemberData(nameof(SharedQrtComments))]
-    public void A_comment_says_QRT_as_in_the_app_and_such_a_spot_is_left_out(string? comment, bool qrt)
-    {
-        Assert.Equal(qrt, QrtComment.Says(comment));
-        Assert.Equal(!qrt, Picked(14285, Spot(comment: comment)) is not null);
-    }
-
-    [Theory]
-    [InlineData(SpotProgram.Dx)]
-    [InlineData(SpotProgram.Pota)]
-    [InlineData(SpotProgram.Sota)]
-    [InlineData(SpotProgram.Wwff)]
-    public void QRT_written_in_the_comment_counts_in_every_program(SpotProgram program)
-    {
-        Assert.Null(Picked(14285, Spot(program: program, comment: "qrt off to next peak")));
-    }
-
     [Fact]
     public void An_RBN_skimmer_spot_never_suggests_a_call_F88_stays_as_it_was()
     {
@@ -131,12 +106,6 @@ public class SpotOnFrequencyTests
         var older = Spot("ON_AIR", minutesAgo: 5, comment: "CQ POTA");
 
         Assert.Equal("ON_AIR", Picked(14285, qrt, older));
-    }
-
-    [Fact]
-    public void QRTX_in_the_comment_is_not_a_QRT()
-    {
-        Assert.Equal("K1ABC", Picked(14285, Spot(comment: "pse QRTX")));
     }
 
     [Fact]

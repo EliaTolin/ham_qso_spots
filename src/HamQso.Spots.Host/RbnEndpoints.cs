@@ -3,9 +3,7 @@ using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Application.Proxy;
 using HamQso.Spots.Application.Protection;
 using HamQso.Spots.Application.Rbn;
-using HamQso.Spots.Domain.Callsigns;
 using HamQso.Spots.Infrastructure.Rbn;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 
 namespace HamQso.Spots.Host;
@@ -56,40 +54,29 @@ public static partial class RbnEndpoints
             if (user is null || user.UserId.Length == 0) return Results.Unauthorized();
             if (user.IsReader) return ApiResults.Error(StatusCodes.Status403Forbidden, "not_allowed");
             if (user.IsAnonymous && !v2) return ApiResults.Error(StatusCodes.Status403Forbidden, "account_required");
-            // As written in the path: no spaces or line breaks to trim away. Slashes are part of it (EA8/IU4VRB/P).
-            if (callsign is null || callsign.Trim() != callsign || !Callsign.IsPlausible(callsign)) return ApiResults.Error(StatusCodes.Status400BadRequest, "invalid_callsign");
+            if (!CallsignPath.TryRead(callsign, out var station)) return ApiResults.Error(StatusCodes.Status400BadRequest, "invalid_callsign");
             // The address of the client: behind Traefik, from X-Forwarded-For of a trusted proxy only (ClientAddress).
             var admission = watch.TryStart(user.UserId, user.IsAnonymous, AddressKey.Of(http.Connection.RemoteIpAddress));
             using var lease = admission.Lease;
             if (lease is null) return ApiResults.Refused(http, StatusCodes.Status429TooManyRequests, admission.Error!, admission.RetryAfter ?? WatchRbn.RetryAfter);
 
-            var station = callsign.ToUpperInvariant();
             // B372: while the test listens, the protection knows its user is the one transmitting this callsign.
             // Not for anonymous users: they own no protection and could only crowd the list of someone else's.
             using var test = user.IsAnonymous ? null : coverageTests.Open(user.UserId, station);
-            var (lines, reason) = await StreamAsync(http, watch, station, v2, options.Value, time);
+            var (lines, reason) = await SseWriter.WriteAsync(
+                http,
+                stop => watch.WatchAsync(station, stop),
+                line => v2 ? SseWriter.Event("spot", RbnJson.Spot(watch.Describe(line))) : Event(line.Raw),
+                v2 ? watch.Feed : null,
+                new SseTimes(options.Value.Heartbeat, options.Value.MaxStreamDuration),
+                time);
             LogStream(logger, user.UserId, station, v2 ? 2 : 1, lines, reason);
             return Results.Empty;
         });
     }
 
     /// <summary>One v1 SSE event: the line has no newline (the feed trims it), checked again here.</summary>
-    public static string Event(string line)
-    {
-        ArgumentNullException.ThrowIfNull(line);
-        return $"data: {line.ReplaceLineEndings(" ")}\n\n";
-    }
-
-    /// <summary>One v2 SSE event of type <paramref name="type"/> with one line of JSON.</summary>
-    public static string Event(string type, string json)
-    {
-        ArgumentNullException.ThrowIfNull(json);
-        return $"event: {type}\n{Event(json)}";
-    }
-
-    public const string Opened = ": connected\n\n";
-    public const string Ping = ": ping\n\n";
-    public const string TimeLimit = "event: end\ndata: time_limit\n\n";
+    public static string Event(string line) => SseWriter.Event(line);
 
     /// <summary>A time of the query: absent is null; ISO 8601, read as UTC without an offset.</summary>
     private static bool TryTime(string? text, out DateTimeOffset? value)
@@ -99,93 +86,6 @@ public static partial class RbnEndpoints
         if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t)) return false;
         value = t;
         return true;
-    }
-
-    private static async Task<(int Lines, string Reason)> StreamAsync(HttpContext http, WatchRbn watch, string station, bool v2, RbnOptions o, TimeProvider time)
-    {
-        http.Response.ContentType = "text/event-stream";
-        http.Response.Headers.CacheControl = "no-cache";
-        http.Response.Headers["X-Accel-Buffering"] = "no";
-        http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
-
-        using var limit = new CancellationTokenSource(o.MaxStreamDuration, time);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, limit.Token);
-        var count = 0;
-        var said = RbnFeedState.Up;
-        var spots = watch.WatchAsync(station, stop.Token).GetAsyncEnumerator(stop.Token);
-        Task<bool>? next = null;
-        try
-        {
-            await WriteAsync(http, Opened);
-            next = spots.MoveNextAsync().AsTask();
-            while (true)
-            {
-                // v2: the feed's state, said when it is not what the client was last told (up at the start).
-                if (v2 && watch.Status.State != said)
-                {
-                    said = watch.Status.State;
-                    await WriteAsync(http, Event("status", RbnJson.Status(said)));
-                }
-                using var beat = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-                var waits = new List<Task> { next, Task.Delay(o.Heartbeat, time, beat.Token) };
-                if (v2) waits.Add(watch.WaitForChangeAsync(beat.Token));
-                var done = await Task.WhenAny(waits);
-                await beat.CancelAsync();
-                if (done == next)
-                {
-                    if (!await next) break;
-                    await WriteAsync(http, v2 ? Event("spot", RbnJson.Spot(watch.Describe(spots.Current))) : Event(spots.Current.Raw));
-                    count++;
-                    next = spots.MoveNextAsync().AsTask();
-                }
-                else if (stop.IsCancellationRequested)
-                {
-                    break;
-                }
-                else if (done == waits[1])
-                {
-                    await WriteAsync(http, Ping);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-        }
-        catch (Exception e) when (e is IOException or ObjectDisposedException)
-        {
-            // The client went away while being written to.
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            if (next is not null)
-            {
-                try
-                {
-                    await next;
-                }
-                catch (OperationCanceledException)
-                {
-                }
-            }
-            await spots.DisposeAsync();
-        }
-
-        if (!limit.IsCancellationRequested || http.RequestAborted.IsCancellationRequested) return (count, "closed");
-        try
-        {
-            await WriteAsync(http, TimeLimit);
-        }
-        catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
-        {
-        }
-        return (count, "time_limit");
-    }
-
-    private static async Task WriteAsync(HttpContext http, string text)
-    {
-        await http.Response.WriteAsync(text, http.RequestAborted);
-        await http.Response.Body.FlushAsync(http.RequestAborted);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "RBN stream of user {UserId} for {Callsign} (v{Version}): {Lines} lines, {Reason}")]

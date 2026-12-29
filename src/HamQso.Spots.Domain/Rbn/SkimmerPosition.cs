@@ -17,9 +17,7 @@ public sealed record SkimmerPosition(string? Locator, double Lat, double Lon, st
     /// <summary>The position from the node's locator, else from the country's centre, else null.</summary>
     public static SkimmerPosition? Of(string? nodeLocator, (double Lat, double Lon)? countryCentre)
     {
-        if (Maidenhead.Centre6(nodeLocator) is { } c) return new(Maidenhead.Normalize6(nodeLocator), Round(c.Lat), Round(c.Lon), Node);
-        return countryCentre is { } k ? new(null, Round(k.Lat), Round(k.Lon), Country) : null;
+        if (Maidenhead.Centre6(nodeLocator) is { } c) return new(Maidenhead.Normalize6(nodeLocator), Degrees.Round(c.Lat), Degrees.Round(c.Lon), Node);
+        return countryCentre is { } k ? new(null, Degrees.Round(k.Lat), Degrees.Round(k.Lon), Country) : null;
     }
-
-    private static double Round(double degrees) => Math.Round(degrees, 2, MidpointRounding.AwayFromZero);
 }

@@ -84,6 +84,11 @@ internal sealed record SpotRow
     /// <summary>F247: written at every save (<see cref="Domain.Callsigns.Callsign.Base"/>), searched by GET /v1/spots/search; not read back.</summary>
     public string? BaseCallsign { get; init; }
 
+    /// <summary>B633: where the station is and where it was heard from (<see cref="SpotAreas"/>), written at every save; not read back.</summary>
+    public string[]? DxAreas { get; init; }
+
+    public string[]? HeardFrom { get; init; }
+
     public static SpotRow From(Spot s) => new()
     {
         Program = SpotJson.Name(s.Program),
@@ -122,6 +127,8 @@ internal sealed record SpotRow
         Speed = s.Speed,
         SpeedUnit = s.SpeedUnit,
         BaseCallsign = Domain.Callsigns.Callsign.Base(s.Callsign),
+        DxAreas = SpotAreas.OfStation(s),
+        HeardFrom = SpotAreas.HeardFrom(s),
     };
 
     public Spot ToSpot() => new()

@@ -21,7 +21,7 @@ public sealed class WorkerTests : IDisposable
     public WorkerTests()
     {
         health = new SourceHealthRegistry(time, NullLogger<SourceHealthRegistry>.Instance);
-        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, new NoPublisher(), new NoAlerts(), time, NullLogger<IngestSpots>.Instance);
+        ingest = new IngestSpots(new InMemorySpotDeduplicator(time), store, new NoPublisher(), new AlertQueue(new NoAlerts(), time, NullLogger<AlertQueue>.Instance), time, NullLogger<IngestSpots>.Instance);
     }
 
     public void Dispose() => ingest.Dispose();
@@ -114,6 +114,63 @@ public sealed class WorkerTests : IDisposable
         Assert.Equal(TimeSpan.FromHours(1), store.DeleteCalls[1] - store.DeleteCalls[0]);
         // F71: the RBN activity is kept 48 hours (the first round failed before it).
         Assert.Equal(store.DeleteCalls[1] - TimeSpan.FromHours(48), rbn.Calls[0]);
+    }
+
+    [Fact]
+    public async Task B533_the_alerts_go_out_by_themselves_and_a_failed_call_is_tried_again_after_1_minute()
+    {
+        var alerts = new FailsOnce();
+        var queue = new AlertQueue(alerts, time, NullLogger<AlertQueue>.Instance);
+        queue.Offer([new AlertSpot(Dx("JA1ABC"), Respot: false)]);
+        using var worker = new AlertWorker(queue, time, NullLogger<AlertWorker>.Instance);
+
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await WaitFor(() => time.Timers == 1);
+        Assert.Equal(1, alerts.Calls);
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WaitFor(() => alerts.Calls == 2);
+        await worker.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>B633: batch after batch, again after an error, once more from the top for the rows skipped, then it ends.</summary>
+    [Fact]
+    public async Task The_areas_of_older_spots_are_filled_in_batches_until_none_is_left()
+    {
+        // A batch, an error, the rest; the second round finds one row a save was holding; the third nothing.
+        var archive = new OldSpots([(500, 401L), null, (400, 1L), (0, null), (1, 700L), (0, null), (0, null)]);
+        using var worker = new SpotAreasBackfillWorker(archive, time, NullLogger<SpotAreasBackfillWorker>.Instance);
+
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        for (var wait = 1; wait <= 6; wait++)
+        {
+            await WaitFor(() => time.Timers == wait);
+            time.Advance(wait == 2 ? TimeSpan.FromMinutes(1) : TimeSpan.FromMilliseconds(100));
+        }
+        await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal([long.MaxValue, 401, 401, 1, long.MaxValue, 700, long.MaxValue], archive.Asked);
+    }
+
+    /// <summary>What each batch answers; null is an error.</summary>
+    private sealed class OldSpots((int, long?)?[] answers) : ISpotAreasBackfill
+    {
+        public List<long> Asked { get; } = [];
+
+        public Task<(int Filled, long? LowestSeq)> FillAreasAsync(long beforeSeq, int limit, CancellationToken cancellationToken)
+        {
+            Asked.Add(beforeSeq);
+            return Task.FromResult(answers[Asked.Count - 1] ?? throw new InvalidOperationException("Postgres down"));
+        }
+    }
+
+    private sealed class FailsOnce : IAlertNotifier
+    {
+        private int calls;
+
+        public int Calls => Volatile.Read(ref calls);
+
+        public Task NotifyAsync(IReadOnlyList<AlertSpot> spots, CancellationToken cancellationToken) =>
+            Interlocked.Increment(ref calls) == 1 ? Task.FromException(new HttpRequestException("500")) : Task.CompletedTask;
     }
 
     private sealed class RbnActivityDeletes : IRbnActivityStore

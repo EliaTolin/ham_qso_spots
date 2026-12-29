@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using HamQso.Spots.Application.Ports;
 using HamQso.Spots.Domain.Radio;
 using HamQso.Spots.Domain.Spots;
@@ -19,7 +20,7 @@ public abstract record SpotSearchQuery
     public sealed record OfReference(string Reference) : SpotSearchQuery;
 }
 
-public static class SpotQueryParser
+public static partial class SpotQueryParser
 {
     private static readonly Dictionary<string, SpotProgram> Programs = new(StringComparer.Ordinal)
     {
@@ -34,7 +35,9 @@ public static class SpotQueryParser
 
     private static readonly HashSet<string> ModeValues = ["cw", "phone", "digital", SpotTopics.Other];
 
-    /// <summary>program (required), band and mode (repeatable, the topic segments), limit, since_seq.</summary>
+    private static readonly HashSet<string> DxContinents = ["AF", "AN", "AS", "EU", "NA", "OC", "SA"];
+
+    /// <summary>program (required), band and mode (repeatable, the topic segments), the filters of the DX list (B633), limit, since_seq.</summary>
     public static SpotQuery? Parse(Func<string, StringValues> query, out string? error)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -76,7 +79,31 @@ public static class SpotQueryParser
             }
             since = n;
         }
-        return new SpotQuery(new SpotFilter(program, bands, modes), limit, since);
+        var continent = NullIfEmpty(query("dx_continent"));
+        if (continent is not null && !DxContinents.Contains(continent))
+        {
+            error = $"unknown dx_continent '{continent}'";
+            return null;
+        }
+        if (Entities(query("dxcc")) is not { } dxcc || Entities(query("dxcc_not")) is not { } excluded)
+        {
+            error = "dxcc and dxcc_not must be DXCC entity numbers";
+            return null;
+        }
+        var heardFrom = NullIfEmpty(query("heard_from"));
+        if (heardFrom is not null && !Area().IsMatch(heardFrom))
+        {
+            error = "heard_from must be a continent (EU), a CQ zone (Z15) or a DXCC entity (D248)";
+            return null;
+        }
+        var filter = new SpotFilter(program, bands, modes)
+        {
+            DxContinent = continent,
+            Dxcc = dxcc,
+            DxccExcluded = excluded,
+            HeardFrom = heardFrom,
+        };
+        return new SpotQuery(filter, limit, since);
     }
 
     /// <summary>The khz of GET /v1/spots/on-frequency: a plain positive number, null with a message otherwise.</summary>
@@ -121,6 +148,22 @@ public static class SpotQueryParser
                 return null;
         }
     }
+
+    private static string? NullIfEmpty(StringValues value) => value.ToString() is { Length: > 0 } text ? text : null;
+
+    /// <summary>The DXCC numbers of a repeatable parameter, null when one is not a number from 1 to 999.</summary>
+    private static int[]? Entities(StringValues values)
+    {
+        var texts = Values(values);
+        return texts.All(t => Entity().IsMatch(t)) ? [.. texts.Select(t => int.Parse(t, CultureInfo.InvariantCulture))] : null;
+    }
+
+    [GeneratedRegex("^[1-9][0-9]{0,2}$")]
+    private static partial Regex Entity();
+
+    /// <summary>As SpotterArea.encode of the app and alerts.spotter_area of the backend.</summary>
+    [GeneratedRegex("^(AF|AS|EU|NA|OC|SA|Z([1-9]|[1-3][0-9]|40)|D[1-9][0-9]{0,2})$")]
+    private static partial Regex Area();
 
     /// <summary>Repeated and comma separated values: band=20m&amp;band=40m or band=20m,40m.</summary>
     private static string[] Values(StringValues values) =>

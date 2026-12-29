@@ -53,15 +53,15 @@ public static partial class StationEndpoints
         return JsonSerializer.Serialize(new
         {
             callsign = d.Callsign,
-            lotw = d.Lotw is { } l ? new { last_upload_at = RbnJson.Seconds(l.LastUploadAt) } : null,
+            lotw = d.Lotw is { } l ? new { last_upload_at = JsonTime.Seconds(l.LastUploadAt) } : null,
             eqsl_ag = d.EqslAg,
-            psk = d.Psk is { } p ? new { locator = p.Locator, seen_at = RbnJson.Seconds(p.SeenAt) } : null,
+            psk = d.Psk is { } p ? new { locator = p.Locator, seen_at = JsonTime.Seconds(p.SeenAt) } : null,
             pota = d.Pota is { } pota
                 ? new
                 {
                     name = pota.Name,
                     qth = pota.Qth,
-                    last_upload_at = pota.LastUploadAt is { } at ? RbnJson.Seconds(at) : null,
+                    last_upload_at = pota.LastUploadAt is { } at ? JsonTime.Seconds(at) : null,
                     activations = pota.Activations,
                     parks = pota.Parks,
                     hunter_parks = pota.HunterParks,

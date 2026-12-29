@@ -4,12 +4,14 @@
     <Project Path="src/HamQso.Spots.Application/HamQso.Spots.Application.csproj" />
     <Project Path="src/HamQso.Spots.Infrastructure/HamQso.Spots.Infrastructure.csproj" />
     <Project Path="src/HamQso.Spots.Host/HamQso.Spots.Host.csproj" />
+    <Project Path="src/HamQso.UdpIngest/HamQso.UdpIngest.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/HamQso.Spots.Domain.Tests/HamQso.Spots.Domain.Tests.csproj" />
     <Project Path="tests/HamQso.Spots.Application.Tests/HamQso.Spots.Application.Tests.csproj" />
     <Project Path="tests/HamQso.Spots.Infrastructure.Tests/HamQso.Spots.Infrastructure.Tests.csproj" />
     <Project Path="tests/HamQso.Spots.Host.Tests/HamQso.Spots.Host.Tests.csproj" />
+    <Project Path="tests/HamQso.UdpIngest.Tests/HamQso.UdpIngest.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/HamQso.Spots.LoadTest/HamQso.Spots.LoadTest.csproj" />

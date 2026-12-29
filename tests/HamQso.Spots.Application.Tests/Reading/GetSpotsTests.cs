@@ -117,7 +117,9 @@ public class GetSpotsTests
     {
         var reader = new FakeReader(Enumerable.Range(1, 500).Select(i => Spot(i) with { Program = SpotProgram.Pota, Callsign = "K1AA" }));
 
-        Assert.Equal(200, (await Get(reader)).Spots.Count);
+        var page = await new GetSpots(reader).ExecuteAsync(new SpotFilter(SpotProgram.Pota, [], []), null, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(200, page.Spots.Count);
         Assert.Equal(GetSpots.MaxLimit, reader.LastLimit);
     }
 

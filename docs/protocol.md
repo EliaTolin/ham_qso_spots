@@ -38,8 +38,8 @@ Every spot, in REST answers and MQTT messages, is a JSON object with these field
 | `spotters` | string[] | yes (may be empty) | Who spotted it; an RBN skimmer ends with `-#` (`GM0UDL-#`) |
 | `mode` | string | yes | `CW`, `FT8`, `USB`… or `""` when unknown |
 | `band` | string | no | `160m` … `23cm`; missing outside the amateur bands |
-| `mode_source` | string | no | `reported` (by the source, the comment or a skimmer) or `band_plan` (guessed from the frequency); missing when `mode` is `""`. A `band_plan` mode `DIGI` says only the family (B648: data or RTTY): not a mode to log or to set on a radio |
-| `mode_category` | string | no | `cw`, `phone` or `digital`; missing when unknown |
+| `mode_source` | string | no | `reported` (by the source, the comment or a skimmer) or `band_plan` (guessed from the frequency); missing when `mode` is `""`. |
+| `mode_category` | string | no | `cw`, `phone` or `digital`; missing when unknown. `digital` with `mode` `""` (B648): the band plan tells only the family, not which mode |
 | `reference` | string | no | xOTA reference: `US-2907` (POTA), `HB/SO-023` (SOTA), `HBFF-0040` (WWFF) |
 | `reference_name` | string | no | Name of the park (POTA, WWFF) or of the summit (SOTA) |
 | `activator_name` | string | no | Name of the activator (SOTA) |

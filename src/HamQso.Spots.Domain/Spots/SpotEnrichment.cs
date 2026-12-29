@@ -18,8 +18,10 @@ public static class SpotEnrichment
             Band = spot.Band ?? Bands.Of(spot.FrequencyKhz),
             Dxcc = dxcc,
             Continent = continent,
-            Mode = mode,
-            ModeSource = source,
+            // B648: only the family is known. The category says it (lists, filters, topics); the mode stays empty,
+            // because the released apps log it and set it on the radio as it is.
+            Mode = mode == BandPlan.DigitalFamily ? "" : mode,
+            ModeSource = mode == BandPlan.DigitalFamily ? null : source,
             ModeCategory = BandPlan.CategoryOf(mode),
         };
         return enriched.Program is SpotProgram.Dx or SpotProgram.Rbn ? enriched : enriched with { SpotKey = DuplicateRule.ActivationKey(enriched) };

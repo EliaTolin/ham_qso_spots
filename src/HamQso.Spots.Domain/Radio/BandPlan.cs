@@ -283,7 +283,7 @@ public static partial class BandPlan
     [
         Cw(10100, 10130), MostlyDigital(10130, 10150),
         Cw(14000, 14070), MostlyDigital(14070, 14099), Mixed(14099, 14112), Voice(14112, 14350),
-        Mixed(5250, 5351.5), Cw(5351.5, 5354), Mixed(5354, 5361), Voice(5361, 5366.5), Mixed(5366.5, 5450),
+        Mixed(5250, 5351.5), MostlyCw(5351.5, 5354), Mixed(5354, 5361), Voice(5361, 5366.5), Mixed(5366.5, 5450),
         Cw(18068, 18095), MostlyDigital(18095, 18109), Mixed(18109, 18111), Voice(18111, 18168),
         Cw(21000, 21070), MostlyDigital(21070, 21120), Mixed(21120, 21151), Voice(21151, 21450),
         Cw(24890, 24915), MostlyDigital(24915, 24929), Mixed(24929, 24931), Voice(24931, 24990),

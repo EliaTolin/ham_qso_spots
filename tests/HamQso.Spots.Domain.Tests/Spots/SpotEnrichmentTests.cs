@@ -30,4 +30,23 @@ public class SpotEnrichmentTests
         Assert.Equal(ModeCategory.Phone, spot.ModeCategory);
         Assert.Equal(ModeSource.BandPlan, spot.ModeSource);
     }
+
+    /// <summary>B648: "digital" is known, the mode is not: no word an app could log or set on a radio.</summary>
+    [Fact]
+    public void Where_only_the_digital_family_is_known_the_category_says_it_and_the_mode_stays_empty()
+    {
+        var spot = SpotEnrichment.Enrich(new Spot
+        {
+            Program = SpotProgram.Dx,
+            SpotKey = "JA1XYZ",
+            Callsign = "JA1XYZ",
+            FrequencyKhz = 21091,
+            SpotTime = DateTimeOffset.UnixEpoch,
+            Feeds = ["DXFun"],
+            Spotters = ["IK2ABC"],
+        });
+
+        Assert.Equal(("", null, ModeCategory.Digital), (spot.Mode, spot.ModeSource, spot.ModeCategory));
+        Assert.Equal(spot, SpotEnrichment.Enrich(spot) with { Feeds = spot.Feeds, Spotters = spot.Spotters });
+    }
 }

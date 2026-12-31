@@ -11,7 +11,7 @@ namespace HamQso.Spots.Infrastructure.Auth;
 /// Verifies a Supabase access token with the public keys (JWKS, ES256) of the
 /// project that issued it, kept for <see cref="KeysLifetime"/>. Accepted
 /// projects: HamQSO (<see cref="SupabaseOptions.Url"/>) and the readers
-/// (<see cref="SupabaseOptions.ReaderUrls"/>, HamQRG). Issuer, audience
+/// (<see cref="SupabaseOptions.ReaderUrls"/>). Issuer, audience
 /// "authenticated" and expiry are checked; no shared secret is needed.
 /// </summary>
 public sealed class SupabaseJwtValidator : ITokenValidator, IDisposable
@@ -143,7 +143,7 @@ public sealed class SupabaseJwtValidator : ITokenValidator, IDisposable
     {
         public string Issuer { get; } = authUrl.ToString();
 
-        /// <summary>A reader project (HamQRG): its users only read.</summary>
+        /// <summary>A reader project: its users only read.</summary>
         public bool IsReader { get; } = isReader;
 
         public SemaphoreSlim Refreshing { get; } = new(1, 1);

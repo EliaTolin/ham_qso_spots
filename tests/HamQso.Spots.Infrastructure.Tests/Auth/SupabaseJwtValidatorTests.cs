@@ -14,7 +14,7 @@ namespace HamQso.Spots.Infrastructure.Tests.Auth;
 /// <summary>Tokens signed in the test with an ES256 key, published by a fake JWKS endpoint.</summary>
 public sealed class SupabaseJwtValidatorTests : IDisposable
 {
-    /// <summary>A reader project (HamQRG): its users may read the spots too.</summary>
+    /// <summary>A reader project: its users may read the spots too.</summary>
     private const string ReaderIssuer = "https://reader.supabase.co/auth/v1";
 
     private readonly ECDsa projectKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);

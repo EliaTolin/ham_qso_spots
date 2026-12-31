@@ -163,6 +163,22 @@ public sealed class SilentSupabaseTests : IDisposable
         Assert.Single(supabase.Calls);
     }
 
+    /// <summary>F412: the projects accepted are the ones of the real appsettings.json, HamQSO only.</summary>
+    [Fact]
+    public async Task F412_a_token_of_HamQRG_is_refused_and_HamQSO_still_reads()
+    {
+        using var key = PublishedKey("key-1");
+        var hamqrg = SignedTokens.Token(key, "key-1", issuer: "https://dhmzkhipxvxtbbchvquc.supabase.co/auth/v1");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await RestAsync(hamqrg));
+        Assert.Equal(HttpStatusCode.Forbidden, await BrokerAccessAsync(hamqrg));
+        Assert.Empty(supabase.Calls);
+
+        var hamqso = SignedTokens.Token(key, "key-1");
+        Assert.Equal(HttpStatusCode.OK, await RestAsync(hamqso));
+        Assert.Equal(HttpStatusCode.OK, await BrokerAccessAsync(hamqso));
+    }
+
     [Fact]
     public async Task B538_ten_REST_calls_together_fetch_the_keys_once()
     {

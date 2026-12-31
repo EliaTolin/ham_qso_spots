@@ -13,7 +13,7 @@ All examples below are real answers of the production server (27/10/2026; the PO
 
 ## Authentication
 
-Only users of the HamQSO apps: every request carries the user's **Supabase access token** (the `access_token` of the Supabase session, anonymous users included). Tokens of the HamQSO project and of the reader projects (`Supabase:ReaderUrls`: HamQRG) are accepted, each checked with the keys of its own project.
+Only users of the HamQSO apps: every request carries the user's **Supabase access token** (the `access_token` of the Supabase session, anonymous users included). Tokens of the HamQSO project and of the reader projects (`Supabase:ReaderUrls`, today none) are accepted, each checked with the keys of its own project.
 
 | Channel | Where the token goes |
 |---|---|
@@ -338,7 +338,7 @@ Notes:
 
 ## REST: `POST /v1/dx/spots` (sending a DX spot)
 
-For clients that cannot open telnet (the web app): the server sends the spot to the DX cluster node for the user, as the phone app does by itself (`OnDemandTelnetSender`). Only **signed-in HamQSO** users: users of the reader projects (HamQRG) may only read, and anonymous users (token claim `is_anonymous: true`) must sign in first.
+For clients that cannot open telnet (the web app): the server sends the spot to the DX cluster node for the user, as the phone app does by itself (`OnDemandTelnetSender`). Only **signed-in HamQSO** users: users of the reader projects may only read, and anonymous users (token claim `is_anonymous: true`) must sign in first.
 
 ```
 POST https://spot.hamqso.app/v1/dx/spots
@@ -376,7 +376,7 @@ Answer `200`:
 | `400` | `{"error": "invalid_line"}` | `line` missing or not one valid DX command; also a body that is not JSON or is over 4 KB |
 | `400` | `{"error": "invalid_ssid"}` | `ssid` missing or outside 1–99 |
 | `401` | empty | No `Authorization: Bearer`, or not a valid Supabase token |
-| `403` | `{"error": "not_allowed"}` | A valid token of a reader project (HamQRG) |
+| `403` | `{"error": "not_allowed"}` | A valid token of a reader project |
 | `403` | `{"error": "account_required"}` | A valid token of an anonymous user: ask the user to sign in |
 | `422` | `{"error": "no_callsign"}` | The user's profile has no callsign, or one outside the profile pattern (or the user has no profile): ask the user to set it |
 | `429` | `{"error": "rate_limited", "retry_after_s": 42}` + header `Retry-After: 42` | More than **3 spots a minute** or **20 an hour** for this user (sliding windows). Every request with a valid line and SSID counts, also one that then ends in `422` or `502`. There is no limit per callsign: profile callsigns are not verified, so anyone could use up someone else's |
@@ -414,7 +414,7 @@ goes to `POST https://logbook.qrz.com/api` with the same body.
 | `clublog` | `https://clublog.org` |
 
 - **URL**: `GET|POST|PUT|DELETE /v1/proxy/{service}/{path}?{query}` → `{base}/{path}?{query}`. The path is escaped segment by segment and always stays on the service's host; `.` and `..` segments are refused. The query goes as the client encoded it.
-- **Who**: HamQSO users, anonymous ones included (the app's integrations do not need an account). The Supabase token goes in **`X-HamQSO-Auth: Bearer <token>`**, never in `Authorization`, which belongs to the service. Tokens of the reader projects (HamQRG) are refused.
+- **Who**: HamQSO users, anonymous ones included (the app's integrations do not need an account). The Supabase token goes in **`X-HamQSO-Auth: Bearer <token>`**, never in `Authorization`, which belongs to the service. Tokens of the reader projects are refused.
 - **What goes to the service**: method, path, query, body, and only the headers `Content-Type`, `Accept`, `Authorization`, `User-Agent`. No cookies, no trace headers (`traceparent`, B369), no other header. `X-HamQSO-User-Agent` (the browser cannot set `User-Agent`) must be `HamQSO/<version> (<CALL>)` (F240, Club Log wants program and station), otherwise `400 bad_user_agent`; it never goes out as itself, and the service gets a generic User-Agent (the one of a common browser) followed by `(<CALL>)`: the user's callsign, not the app name (B369).
 - **What comes back**: the service's status, `Content-Type` and body, as they are (also its errors: a `401` of QRZ is a `401` here). No other header of the service (no cookies).
 - **Redirects**: followed only on the same host (scheme, host and port), at most 5; 301/302/303 become a `GET` without body, 307/308 repeat the request. A redirect to another host is never followed (`502 upstream_redirect`).
@@ -428,7 +428,7 @@ Every other answer is the service's own.
 | Status | Body | When |
 |---|---|---|
 | `401` | empty | No `X-HamQSO-Auth: Bearer`, or not a valid Supabase token |
-| `403` | `{"error": "not_allowed"}` | A token of a reader project (HamQRG) |
+| `403` | `{"error": "not_allowed"}` | A token of a reader project |
 | `404` | `{"error": "unknown_service"}` | `{service}` is not in the list |
 | `413` | `{"error": "too_large"}` | The request body is over 10 MB |
 | `429` | `{"error": "rate_limited", "retry_after_s": N}` + `Retry-After` | Over 120 calls a minute for the user, or 300 for the client address |
@@ -455,7 +455,7 @@ Accept: text/event-stream
 
 Read the body as a stream of lines: `event: <type>` names the next event (none in v1: every event is a spot), `data: <text>` is its content, `event: end` closes the stream, lines starting with `:` are comments, an empty line ends an event.
 
-- **Who**: v2: every HamQSO user, anonymous ones included (RBN spots are public and the call is in the path). v1: signed-in users only, anonymous users get `403 account_required`. HamQRG users get `403 not_allowed`. The token goes in `Authorization: Bearer` only; a token in the query is not read.
+- **Who**: v2: every HamQSO user, anonymous ones included (RBN spots are public and the call is in the path). v1: signed-in users only, anonymous users get `403 account_required`. Users of the reader projects get `403 not_allowed`. The token goes in `Authorization: Bearer` only; a token in the query is not read.
 - **`{callsign}`**: the station to hear, slashes included (`EA8/IU4VRB/P`), letters and digits with at least one of each, at most 20 characters, as written (no spaces). The server matches spots **as the app does**: the base call of the spot equals the base call asked (`baseCallsign`, shared cases in `base_callsign_cases.json`), so `IU4VRB`, `IU4VRB/P`, `EA8/IU4VRB` all match `IU4VRB`.
 - **Duration**: at most **15 minutes** per stream; then `event: end` / `data: time_limit` and the server closes it (open a new one to go on). Close it yourself when the test ends.
 - **Limits**: at most **2 streams at once per user**; for anonymous users (free to create, so a new one per stream must not get around the limit) also at most **4 at once per client address** (IPv6 by /64) and **300 anonymous streams on the whole server**. Refused: `429` with `Retry-After: 30` (`too_many_streams`, or `busy` for the server ceiling).
@@ -513,7 +513,7 @@ Authorization: Bearer <access_token>
 Accept: text/event-stream
 ```
 
-- **Who**: every HamQSO user, anonymous ones included. HamQRG users get `403 not_allowed`. A **protected callsign** (F107) is only for the signed-in account that protects it, whatever the prefix or suffix: anyone else gets `403 callsign_protected`. If it becomes protected while a stream is open, the stream closes without `event: end`: open it again and the answer is the 403.
+- **Who**: every HamQSO user, anonymous ones included. Users of the reader projects get `403 not_allowed`. A **protected callsign** (F107) is only for the signed-in account that protects it, whatever the prefix or suffix: anyone else gets `403 callsign_protected`. If it becomes protected while a stream is open, the stream closes without `event: end`: open it again and the answer is the 403.
 - **`{callsign}`**: as for the RBN. The server listens to its base call and to the base call with `/P`, `/M`, `/QRP`, `/MM`, `/A`. A call with a prefix (`EA8/IU4VRB`) cannot be followed as such: PSK Reporter has no filter for it, so the stream is the one of its base call.
 - **What is left out**: CW and phone (CW is the RBN's), reports without a mode, a station hearing itself.
 - **Limits**: as for the RBN (2 streams per user; anonymous users 4 per client address and 300 on the server), **counted apart** from the RBN's.
@@ -569,7 +569,7 @@ GET https://spot.hamqso.app/v1/rbn/skimmers?band=20m&from=2026-11-06T14:32:05Z&t
 Authorization: Bearer <access_token>
 ```
 
-- **Who**: every HamQSO user, **anonymous ones included** (`401` without a valid token, `403 not_allowed` for HamQRG). The forecast function `coverage_forecast` calls it with the user's own `Authorization`, anonymous users too: the limits count that user, not the caller's address (all of Supabase shares a few addresses).
+- **Who**: every HamQSO user, **anonymous ones included** (`401` without a valid token, `403 not_allowed` for the reader projects). The forecast function `coverage_forecast` calls it with the user's own `Authorization`, anonymous users too: the limits count that user, not the caller's address (all of Supabase shares a few addresses).
 - **Limits** (the proxy's values): 120 calls a minute per user (`429 rate_limited` with `Retry-After`), 1000 a minute for all anonymous users together (`503 busy`). The answer is the same for everyone: the server reads the skimmers of a band and of the same minutes once a minute.
 - **`band`**: required, one of the server's bands (`160m` … `23cm`, lowercase `m`).
 - **`from`, `to`**: the start and end of the test, ISO 8601 (UTC with `Z`, or with an offset; without one it is read as UTC). Both or neither. With them the window is **from 10 minutes before `from` to `to`**; without them, the last 10 minutes. The window must end at most 1 minute in the future and start (10 minutes before `from`) at most **48 hours** ago: older activity is not kept.
@@ -606,7 +606,7 @@ Authorization: Bearer <access_token>
 | `400` | `{"error": "invalid_band"}` | `band` missing or not one of the server's |
 | `400` | `{"error": "invalid_window"}` | Only one of `from`/`to`, not a time, `from` after `to`, in the future, or older than 48 hours |
 | `401` | empty | No token, or not a valid Supabase token |
-| `403` | `{"error": "not_allowed"}` | A token of a reader project (HamQRG) |
+| `403` | `{"error": "not_allowed"}` | A token of a reader project |
 | `429` | `{"error": "rate_limited", "retry_after_s": N}` + `Retry-After` | Over 120 calls a minute for this user |
 | `503` | `{"error": "busy"}` | Over 1000 calls a minute for all anonymous users |
 
@@ -637,7 +637,7 @@ GET https://spot.hamqso.app/v1/stations?call=EA8%2FIU4VRB%2FP
 Authorization: Bearer <access_token>
 ```
 
-- **Who**: signed-in HamQSO users only (`401` without a valid token, `403 not_allowed` for HamQRG, `403 account_required` for anonymous users).
+- **Who**: signed-in HamQSO users only (`401` without a valid token, `403 not_allowed` for the reader projects, `403 account_required` for anonymous users).
 - **Limit**: the proxy's, 120 calls a minute per user (`429 rate_limited` with `Retry-After`).
 - **`call`**: the callsign as typed (spaces removed, uppercase, 3 to 20 characters).
 - **Which callsign each source uses**: LoTW, eQSL AG and POTA the full callsign, then the base one (`EA8/IU4VRB/P` → `IU4VRB`); PSKReporter only the full one, and only if heard in the last 30 days (a portable station is somewhere else).
@@ -668,7 +668,7 @@ Authorization: Bearer <access_token>
 | `200` | the answer above (every field present, null when a source has nothing) | |
 | `400` | `{"error": "invalid_callsign"}` | `call` missing or not a callsign |
 | `401` | empty | No token, or not a valid Supabase token |
-| `403` | `{"error": "not_allowed"}` | A token of a reader project (HamQRG) |
+| `403` | `{"error": "not_allowed"}` | A token of a reader project |
 | `403` | `{"error": "account_required"}` | An anonymous user |
 | `429` | `{"error": "rate_limited", "retry_after_s": N}` + `Retry-After` | Over 120 calls a minute for this user |
 

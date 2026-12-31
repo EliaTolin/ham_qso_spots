@@ -9,7 +9,7 @@ namespace HamQso.Spots.Host;
 /// POST /v1/dx/spots: the web app (no telnet in a browser) sends a DX spot
 /// through the server, logged in with the callsign of the user's profile.
 /// Only signed-in HamQSO users: the Supabase access token as Bearer; users of
-/// the reader projects (HamQRG) may only read, anonymous users need an account.
+/// the reader projects may only read, anonymous users need an account.
 /// Contract in docs/protocol.md.
 /// </summary>
 public static class SendSpotEndpoints

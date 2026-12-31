@@ -20,7 +20,7 @@ public sealed class TestHost : WebApplicationFactory<Program>
 {
     public const string ValidToken = "valid.supabase.token";
 
-    /// <summary>A valid token of a reader project (HamQRG).</summary>
+    /// <summary>A valid token of a reader project.</summary>
     public const string ReaderToken = "valid.reader.token";
 
     /// <summary>A valid token of an anonymous HamQSO user (no signed-in account).</summary>

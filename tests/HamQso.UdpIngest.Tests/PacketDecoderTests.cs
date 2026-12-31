@@ -124,6 +124,15 @@ public class PacketDecoderTests
     }
 
     [Fact]
+    public void A_WSJTX_logged_ADIF_in_Latin1_keeps_its_accents()
+    {
+        var packet = Packets.Wsjtx(12, "JTDX", "<call:5>K1ABC <qso_date:8>20261015 <time_on:4>1200 <band:3>20m <mode:3>FT8 <name:6>M#ller <eor>");
+        packet[Array.IndexOf(packet, (byte)'#')] = 0xFC;
+
+        Assert.Equal("Müller", (string?)Assert.Single(Decode(packet).Qsos)["name"]);
+    }
+
+    [Fact]
     public void A_plain_ADIF_packet_in_Latin1_keeps_its_accents()
     {
         var p = Decode(Encoding.Latin1.GetBytes("<call:5>K1ABC <qso_date:8>20261015 <time_on:4>1200 <band:3>20m <mode:3>FT8 <name:6>Müller <eor>"));

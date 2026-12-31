@@ -65,14 +65,36 @@ public sealed class StationsApiTests : IDisposable
         using var response = await Get("?call=k1abc");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.Private);
-        Assert.Equal(TimeSpan.FromHours(1), response.Headers.CacheControl?.MaxAge);
         using var body = await Json(response);
         var root = body.RootElement;
         Assert.Equal("K1ABC", root.GetProperty("callsign").GetString());
         foreach (var field in new[] { "lotw", "psk", "pota" }) Assert.Equal(JsonValueKind.Null, root.GetProperty(field).ValueKind);
         Assert.False(root.GetProperty("eqsl_ag").GetBoolean());
         Assert.True(root.GetProperty("pota_pending").GetBoolean());
+    }
+
+    /// <summary>B701: the browser kept the answer without the name for an hour, so asking again never got the name.</summary>
+    [Fact]
+    public async Task While_the_POTA_profile_is_on_its_way_the_browser_must_not_keep_the_answer()
+    {
+        using var response = await Get("?call=K1ABC");
+
+        using var body = await Json(response);
+        Assert.True(body.RootElement.GetProperty("pota_pending").GetBoolean());
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task With_nothing_on_its_way_the_browser_keeps_the_answer_for_an_hour()
+    {
+        var stations = (FakeStationStore)host.Services.GetRequiredService<IStationSourceStore>();
+        stations.Pota.Add(new PotaProfile("K1ABC", true, now) { Name = "Ann" });
+
+        using var response = await Get("?call=K1ABC");
+
+        using var body = await Json(response);
+        Assert.False(body.RootElement.GetProperty("pota_pending").GetBoolean());
+        Assert.Equal("max-age=3600, private", response.Headers.CacheControl?.ToString());
     }
 
     [Fact]

@@ -10,7 +10,8 @@ namespace HamQso.UdpIngest.Parsing;
 /// <item>the header is whatever comes before <c>&lt;EOH&gt;</c>; names and markers in any case, data types ignored;
 /// text outside the tags ignored;</item>
 /// <item>a data length is tried as UTF-8 bytes (the standard, WSJT-X), then as characters, then as Latin-1 bytes: the
-/// first reading followed by a tag (or the end) wins;</item>
+/// first reading followed by a tag (or the end) wins; when none is, the length may count the characters of another
+/// encoding and the value goes on to the next tag: no byte is lost (B683);</item>
 /// <item>a broken record is left out, the others are kept;</item>
 /// <item>a field written twice: the first value wins, a different later one is kept as
 /// <c>APP_HAMQSO_DUP_&lt;NAME&gt;</c> (then <c>_2</c>...).</item>
@@ -136,20 +137,56 @@ internal static class AdifReader
     {
         var slice = adif.Slice(start, length);
         var asBytes = DecodeUtf8(slice);
-        if (asBytes is not null && Fits(adif, start + length)) return (asBytes, length);
-        var charsEnd = Utf8CharsEnd(adif, start, length);
-        if (charsEnd is { } e && Fits(adif, e)) return (Encoding.UTF8.GetString(adif[start..e]), e - start);
-        return (asBytes ?? Encoding.Latin1.GetString(slice), length);
+        var end = start + length;
+        var fits = Fits(adif, end);
+        if (asBytes is not null && fits) return (asBytes, length);
+        var charsEnd = Utf8CharsEnd(adif, start, length) is { } e && Fits(adif, e) ? e : (int?)null;
+        if (charsEnd is { } c && DecodeUtf8(adif[start..c]) is { } asChars) return (asChars, c - start);
+        // Not UTF-8, or a length that ends nowhere.
+        var last = fits ? end : charsEnd ?? EndByOtherLength(adif, start, end);
+        var data = adif[start..last];
+        return (DecodeUtf8(data) ?? Encoding.Latin1.GetString(data), last - start);
     }
+
+    /// <summary>
+    /// The end of a value whose length, in bytes, stops at <paramref name="end"/> before any tag: the next tag (the blanks
+    /// before it left out) when the length counts something else, the UTF-16 units of a program in Java or JavaScript (an
+    /// emoji is 2) or the characters of an encoding with more bytes each (EUC-KR, Shift JIS). <paramref name="end"/> when
+    /// the rest is text outside the tags: an ASCII value, UTF-8, or a blank and then only ASCII (<c>Müller note</c>),
+    /// unless the length is that of characters of two bytes.
+    /// </summary>
+    private static int EndByOtherLength(ReadOnlySpan<byte> adif, int start, int end)
+    {
+        if (Ascii.IsValid(adif[start..end])) return end;
+        var tag = adif[end..].IndexOf(Lt);
+        var last = tag < 0 ? adif.Length : end + tag;
+        while (last > end && IsBlank(adif[last - 1])) last--;
+        if (DecodeUtf8(adif[start..last]) is { } asUtf8) return asUtf8.Length == end - start ? last : end;
+        var outside = IsBlank(adif[end]) && Ascii.IsValid(adif[end..last]) && NonAscii(adif[start..end]) != 2 * (last - end);
+        return outside ? end : last;
+    }
+
+    private static int NonAscii(ReadOnlySpan<byte> data)
+    {
+        var count = 0;
+        foreach (var b in data)
+        {
+            if (b >= 0x80) count++;
+        }
+        return count;
+    }
+
+    private static bool IsBlank(byte b) => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
 
     /// <summary>The next non-blank byte after a value is a tag or the end.</summary>
     private static bool Fits(ReadOnlySpan<byte> adif, int at)
     {
-        while (at < adif.Length && adif[at] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') at++;
+        while (at < adif.Length && IsBlank(adif[at])) at++;
         return at >= adif.Length || adif[at] == Lt;
     }
 
-    /// <summary>The end of <paramref name="count"/> UTF-8 characters, null when not valid UTF-8 or the text ends first.</summary>
+    /// <summary>The end of <paramref name="count"/> UTF-8 characters, null when the bytes do not have
+    /// their shape (only the shape: bytes of another encoding can have it and still not decode) or the text ends first.</summary>
     private static int? Utf8CharsEnd(ReadOnlySpan<byte> adif, int start, int count)
     {
         var p = start;

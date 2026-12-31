@@ -641,7 +641,7 @@ Authorization: Bearer <access_token>
 - **Limit**: the proxy's, 120 calls a minute per user (`429 rate_limited` with `Retry-After`).
 - **`call`**: the callsign as typed (spaces removed, uppercase, 3 to 20 characters).
 - **Which callsign each source uses**: LoTW, eQSL AG and POTA the full callsign, then the base one (`EA8/IU4VRB/P` → `IU4VRB`); PSKReporter only the full one, and only if heard in the last 30 days (a portable station is somewhere else).
-- `Cache-Control: private, max-age=3600`.
+- `Cache-Control: private, max-age=3600`; `no-store` when `pota_pending` is true, so that asking again reaches the server.
 
 ```json
 {

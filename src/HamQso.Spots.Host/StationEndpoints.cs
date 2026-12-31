@@ -15,6 +15,9 @@ public static partial class StationEndpoints
 {
     public const string CacheControl = "private, max-age=3600";
 
+    /// <summary>B701: with the POTA profile on its way the client asks again, and must reach the server.</summary>
+    public const string PendingCacheControl = "no-store";
+
     public static void MapStationsApi(this IEndpointRouteBuilder app)
     {
         app.MapGet("/v1/stations", async (HttpContext http, ITokenValidator tokens, GetStationData lookup, StationLookupLimiter limiter, ILoggerFactory loggers, CancellationToken ct) =>
@@ -41,7 +44,7 @@ public static partial class StationEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "invalid_callsign");
         }
         var found = await lookup.FindAsync(callsign, user.UserId, ct);
-        http.Response.Headers.CacheControl = CacheControl;
+        http.Response.Headers.CacheControl = found.PotaPending ? PendingCacheControl : CacheControl;
         return Results.Text(Json(found), "application/json", statusCode: StatusCodes.Status200OK);
     }
 

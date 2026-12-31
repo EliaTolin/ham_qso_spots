@@ -230,7 +230,8 @@ public static partial class BandPlan
         Window(144170, "FT4"), Window(144174, "FT8"), Window(432174, "FT8"), Window(1296174, "FT8"),
     ];
 
-    // Sources: IARU Region 1 HF (2020) and VHF/UHF (2020), Region 2 (2020), Region 3 (2019), ARRL band plan with the
+    // Sources: IARU Region 1 HF (2020) and VHF/UHF (2020; 2 m on the VHF Handbook 11.01, December 2026),
+    // Region 2 (2020), Region 3 (2019), ARRL band plan with the
     // FCC limits; MSK144 and EME frequencies from WSJT-X. Checked in B648 on 22,600 real spots: a prevailing use is here
     // only when a plan names it and the spots that say their mode agree (97 in 100, all together).
     private static readonly (double, double, Use)[] Region1 =
@@ -239,7 +240,7 @@ public static partial class BandPlan
         Cw(3500, 3570), MostlyDigital(3570, 3600), Mixed(3600, 3620), Voice(3620, 3800), Mixed(3800, 4000),
         Cw(7000, 7040), MostlyDigital(7040, 7053), Mixed(7053, 7060), Voice(7060, 7200), Mixed(7200, 7300),
         MostlyDigital(14101, 14112),
-        Cw(144025, 144100), MostlyVoice(144190, 144355), MostlyDigital(144355, 144365),
+        Cw(144025, 144100), MostlyVoice(144190, 144355), MostlyDigital(144355, 144365), Voice(145800, 145806),
     ];
 
     private static readonly (double, double, Use)[] Region2 =
@@ -290,7 +291,8 @@ public static partial class BandPlan
         Cw(28000, 28070), MostlyDigital(28070, 28150), Mixed(28150, 28190), MostlyCw(28190, 28225), Mixed(28225, 28300),
         Voice(28300, 29000), Mixed(29000, 29520), Voice(29520, 29700),
         Cw(50000, 50100), Mixed(50100, 54000), Mixed(70000, 70500),
-        Mixed(144000, 144110), MostlyDigital(144110, 144150), Mixed(144150, 145000), Voice(145000, 148000),
+        Mixed(144000, 144110), MostlyDigital(144110, 144150), Mixed(144150, 145000), Voice(145000, 145800),
+        Mixed(145800, 146000), Voice(146000, 148000),
         Mixed(432000, 433000), Voice(433000, 435000), Mixed(435000, 438000), Voice(438000, 440000),
         Mixed(1296000, 1297000), Voice(1297000, 1300000),
     ];

@@ -214,7 +214,24 @@
     {"khz": 144109.9, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B648: segment edge"},
     {"khz": 144110.0, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "DIGI", "source": "band_plan", "note": "B648: segment edge"},
     {"khz": 144149.9, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "DIGI", "source": "band_plan", "note": "B648: segment edge"},
-    {"khz": 144150.0, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B648: segment edge"}
+    {"khz": 144150.0, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B648: segment edge"},
+    {"khz": 145800.0, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: FM voice with manned spacecraft, up to 145.806"},
+    {"khz": 145805.9, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: segment edge"},
+    {"khz": 145806.0, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: satellites, every mode"},
+    {"khz": 145825.0, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: satellite APRS"},
+    {"khz": 145950.0, "region": "R1", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: satellites, every mode"},
+    {"khz": 145799.9, "region": "R2", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: segment edge"},
+    {"khz": 145800.0, "region": "R2", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: satellites, every mode"},
+    {"khz": 145999.9, "region": "R2", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: segment edge"},
+    {"khz": 146000.0, "region": "R2", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: segment edge"},
+    {"khz": 145799.9, "region": "R3", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: segment edge"},
+    {"khz": 145800.0, "region": "R3", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: satellites, every mode"},
+    {"khz": 145999.9, "region": "R3", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: segment edge"},
+    {"khz": 146000.0, "region": "R3", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: segment edge"},
+    {"khz": 145799.9, "region": "FCC", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: segment edge"},
+    {"khz": 145800.0, "region": "FCC", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: satellites, every mode"},
+    {"khz": 145999.9, "region": "FCC", "comment": "", "spotter": "X1ABC", "mode": "", "source": null, "note": "B692: segment edge"},
+    {"khz": 146000.0, "region": "FCC", "comment": "", "spotter": "X1ABC", "mode": "FM", "source": "band_plan", "note": "B692: segment edge"}
   ],
   "_plan_comment": "plan_cases (B648): the mode the plan itself gives, without the use that prevails in a shared segment. It is the only answer for a QSO: proposed mode, ADIF import, the \"not the mode of the band plan\" warning. DIGI and the prevailing uses are guesses for spots only (cases).",
   "plan_cases": [
@@ -267,7 +284,16 @@
     {"khz": 24928.9, "region": "R1", "mode": ""},
     {"khz": 28149.9, "region": "R1", "mode": ""},
     {"khz": 28224.9, "region": "R1", "mode": ""},
-    {"khz": 144149.9, "region": "R1", "mode": ""}
+    {"khz": 144149.9, "region": "R1", "mode": ""},
+    {"khz": 145805.9, "region": "R1", "mode": "FM"},
+    {"khz": 145825.0, "region": "R1", "mode": ""},
+    {"khz": 145825.0, "region": "R2", "mode": ""},
+    {"khz": 145825.0, "region": "R3", "mode": ""},
+    {"khz": 145825.0, "region": "FCC", "mode": ""},
+    {"khz": 145950.0, "region": "R1", "mode": ""},
+    {"khz": 145950.0, "region": "R2", "mode": ""},
+    {"khz": 145950.0, "region": "R3", "mode": ""},
+    {"khz": 145950.0, "region": "FCC", "mode": ""}
   ],
   "_bands_comment": "Band of a frequency (F285 L01): the ADIF 3.1.6 bands, edges in Hz, both included. app: the band is in the list of the app, the spots and the site (spots, alerts, filters); the log and the server (band_of_freq) use every band. One table for everyone: the app (Band, adifBandOfHz), the server (band_of_freq, _shared/band.ts), the spots (Bands) and the site (lib/bands.ts) test their table on these edges and on band_cases (an app-only table gives null for a band with app false).",
   "bands": [
